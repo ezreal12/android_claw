@@ -57,7 +57,7 @@ LlmEngine::~LlmEngine() {
 // loadModel
 // ============================================================
 
-bool LlmEngine::loadModel(const std::string& model_path, int n_gpu_layers) {
+bool LlmEngine::loadModel(const std::string& model_path, const ModelConfig& config) {
     if (model_) {
         LOGE("loadModel: model already loaded, call release() first");
         return false;
@@ -75,10 +75,10 @@ bool LlmEngine::loadModel(const std::string& model_path, int n_gpu_layers) {
 
     // Model params
     llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = n_gpu_layers;
+    mparams.n_gpu_layers = config.n_gpu_layers;
     mparams.use_mlock    = false;   // never lock model in RAM on mobile (avoids OOM)
 
-    LOGI("loadModel: loading %s  (n_gpu_layers=%d)", model_path.c_str(), n_gpu_layers);
+    LOGI("loadModel: loading %s  (n_gpu_layers=%d)", model_path.c_str(), config.n_gpu_layers);
 
     model_ = llama_model_load_from_file(model_path.c_str(), mparams);
     if (!model_) {
@@ -98,7 +98,7 @@ bool LlmEngine::loadModel(const std::string& model_path, int n_gpu_layers) {
 // createContext
 // ============================================================
 
-bool LlmEngine::createContext(int n_ctx, int n_threads) {
+bool LlmEngine::createContext(const ModelConfig& config) {
     if (!model_) {
         LOGE("createContext: model not loaded");
         return false;
@@ -109,22 +109,31 @@ bool LlmEngine::createContext(int n_ctx, int n_threads) {
     }
 
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx           = static_cast<uint32_t>(n_ctx);
-    cparams.n_threads       = n_threads;
-    cparams.n_threads_batch = n_threads;
+    cparams.n_ctx           = static_cast<uint32_t>(config.n_ctx);
+    cparams.n_threads       = config.n_threads;
+    cparams.n_threads_batch = config.n_threads;
+    cparams.n_batch         = static_cast<uint32_t>(config.n_batch);
+    cparams.n_ubatch        = static_cast<uint32_t>(config.n_batch);
+    cparams.flash_attn_type = config.flash_attn ? LLAMA_FLASH_ATTN_TYPE_ENABLED
+                                                : LLAMA_FLASH_ATTN_TYPE_DISABLED;
     cparams.offload_kqv     = true;
     cparams.no_perf         = false;   // enable perf counters
-    cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;  // reduce compute buffer memory
-    cparams.type_k          = LM_GGML_TYPE_Q8_0;  // KV cache quantization: save ~50% KV memory
-    cparams.type_v          = LM_GGML_TYPE_Q8_0;
 
-    // Adapt batch size to context size (smaller ctx = smaller batch for memory savings)
-    uint32_t batch = (n_ctx <= 512) ? 256 : 512;
-    cparams.n_batch  = batch;
-    cparams.n_ubatch = batch;
+    // KV cache type from config
+    lm_ggml_type kv_type = LM_GGML_TYPE_Q8_0;  // default
+    if (config.kv_cache_type == "f16") {
+        kv_type = LM_GGML_TYPE_F16;
+    } else if (config.kv_cache_type == "q4_0") {
+        kv_type = LM_GGML_TYPE_Q4_0;
+    } else {
+        kv_type = LM_GGML_TYPE_Q8_0;
+    }
+    cparams.type_k = kv_type;
+    cparams.type_v = kv_type;
 
-    LOGI("createContext: n_ctx=%d  n_batch=%u  n_threads=%d  flash_attn=on  kv_type=q8_0",
-         n_ctx, batch, n_threads);
+    LOGI("createContext: n_ctx=%d  n_batch=%d  n_threads=%d  flash_attn=%s  kv_type=%s",
+         config.n_ctx, config.n_batch, config.n_threads,
+         config.flash_attn ? "on" : "off", config.kv_cache_type.c_str());
 
     ctx_ = llama_init_from_model(model_, cparams);
     if (!ctx_) {
@@ -140,7 +149,7 @@ bool LlmEngine::createContext(int n_ctx, int n_threads) {
 // generate
 // ============================================================
 
-std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
+std::string LlmEngine::generate(const std::string& prompt, const GenerateConfig& config,
                                  std::function<bool(const std::string&)> token_callback) {
     if (!model_ || !ctx_) {
         LOGE("generate: model or context not ready");
@@ -181,7 +190,7 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     tokens.resize(n_tokenized);
     perf_.n_prompt_tokens = n_tokenized;
 
-    LOGI("generate: prompt tokens=%d  max_tokens=%d", n_tokenized, max_tokens);
+    LOGI("generate: prompt tokens=%d  max_tokens=%d", n_tokenized, config.max_tokens);
 
     // ---- Sampler chain ----
     if (sampler_) {
@@ -192,10 +201,10 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     sampler_ = llama_sampler_chain_init(sparams);
 
-    llama_sampler_chain_add(sampler_, llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler_, llama_sampler_init_top_p(0.9f, 1));
-    llama_sampler_chain_add(sampler_, llama_sampler_init_temp(0.8f));
-    llama_sampler_chain_add(sampler_, llama_sampler_init_dist(42));
+    llama_sampler_chain_add(sampler_, llama_sampler_init_top_k(config.top_k));
+    llama_sampler_chain_add(sampler_, llama_sampler_init_top_p(config.top_p, 1));
+    llama_sampler_chain_add(sampler_, llama_sampler_init_temp(config.temperature));
+    llama_sampler_chain_add(sampler_, llama_sampler_init_dist(config.seed));
 
     // ---- Prefill (prompt decode) ----
     auto t_prefill_start = Clock::now();
@@ -225,7 +234,7 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     int  n_generated = 0;
     char piece_buf[256];
 
-    for (int i = 0; i < max_tokens; i++) {
+    for (int i = 0; i < config.max_tokens; i++) {
         if (stop_flag_.load()) {
             LOGI("generate: stopped by user at token %d", i);
             break;

@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <string>
+#include <cstdlib>
 #include <sys/stat.h>
 #include <android/log.h>
 #include "llm_engine.h"
@@ -73,14 +74,88 @@ static jstring safeNewStringUTF(JNIEnv* env, const char* src) {
     return env->NewStringUTF(safe.c_str());
 }
 
+// ============================================================
+// JSON config parsing helpers (lightweight, no external library)
+// ============================================================
+
+static ModelConfig parseModelConfig(JNIEnv* env, jstring configJson) {
+    ModelConfig config;
+    std::string json = jstringToString(env, configJson);
+    if (json.empty()) return config;
+
+    auto getInt = [&](const char* key, int def) -> int {
+        std::string k = std::string("\"") + key + "\":";
+        auto pos = json.find(k);
+        if (pos == std::string::npos) return def;
+        return atoi(json.c_str() + pos + k.size());
+    };
+    auto getFloat = [&](const char* key, float def) -> float {
+        std::string k = std::string("\"") + key + "\":";
+        auto pos = json.find(k);
+        if (pos == std::string::npos) return def;
+        return static_cast<float>(atof(json.c_str() + pos + k.size()));
+    };
+    auto getBool = [&](const char* key, bool def) -> bool {
+        std::string k = std::string("\"") + key + "\":";
+        auto pos = json.find(k);
+        if (pos == std::string::npos) return def;
+        return json.substr(pos + k.size(), 4) == "true";
+    };
+    auto getString = [&](const char* key, const std::string& def) -> std::string {
+        std::string k = std::string("\"") + key + "\":\"";
+        auto pos = json.find(k);
+        if (pos == std::string::npos) return def;
+        auto start = pos + k.size();
+        auto end = json.find('"', start);
+        if (end == std::string::npos) return def;
+        return json.substr(start, end - start);
+    };
+
+    config.n_gpu_layers  = getInt("n_gpu_layers", config.n_gpu_layers);
+    config.n_ctx         = getInt("n_ctx", config.n_ctx);
+    config.n_threads     = getInt("n_threads", config.n_threads);
+    config.n_batch       = getInt("n_batch", config.n_batch);
+    config.flash_attn    = getBool("flash_attn", config.flash_attn);
+    config.kv_cache_type = getString("kv_cache_type", config.kv_cache_type);
+    return config;
+}
+
+static GenerateConfig parseGenerateConfig(JNIEnv* env, jstring configJson) {
+    GenerateConfig config;
+    std::string json = jstringToString(env, configJson);
+    if (json.empty()) return config;
+
+    auto getInt = [&](const char* key, int def) -> int {
+        std::string k = std::string("\"") + key + "\":";
+        auto pos = json.find(k);
+        if (pos == std::string::npos) return def;
+        return atoi(json.c_str() + pos + k.size());
+    };
+    auto getFloat = [&](const char* key, float def) -> float {
+        std::string k = std::string("\"") + key + "\":";
+        auto pos = json.find(k);
+        if (pos == std::string::npos) return def;
+        return static_cast<float>(atof(json.c_str() + pos + k.size()));
+    };
+
+    config.max_tokens   = getInt("max_tokens", config.max_tokens);
+    config.temperature  = getFloat("temperature", config.temperature);
+    config.top_k        = getInt("top_k", config.top_k);
+    config.top_p        = getFloat("top_p", config.top_p);
+    config.seed         = getInt("seed", config.seed);
+    return config;
+}
+
 extern "C" {
 
 // ============================================================
-// nativeLoadModel
-//   - Creates LlmEngine, loads model, creates context
-//   - Returns engine pointer as jlong (0 on failure)
+// Legacy JNI functions (com.example.npullm) - adapter pattern
+//   Uses default configs to maintain backward compatibility
 // ============================================================
 
+// nativeLoadModel (legacy: npullm)
+//   - Creates LlmEngine, loads model, creates context
+//   - Returns engine pointer as jlong (0 on failure)
 JNIEXPORT jlong JNICALL
 Java_com_example_npullm_LlmEngine_nativeLoadModel(
         JNIEnv* env, jobject /* thiz */,
@@ -88,91 +163,95 @@ Java_com_example_npullm_LlmEngine_nativeLoadModel(
 
     std::string path = jstringToString(env, modelPath);
     if (path.empty()) {
-        LOGE("nativeLoadModel: modelPath is null or empty");
+        LOGE("nativeLoadModel[npullm]: modelPath is null or empty");
         return 0;
     }
 
-    LOGI("nativeLoadModel: path=%s  nGpuLayers=%d", path.c_str(), (int)nGpuLayers);
+    LOGI("nativeLoadModel[npullm]: path=%s  nGpuLayers=%d", path.c_str(), (int)nGpuLayers);
 
     auto* engine = new(std::nothrow) LlmEngine();
     if (!engine) {
-        LOGE("nativeLoadModel: failed to allocate LlmEngine");
+        LOGE("nativeLoadModel[npullm]: failed to allocate LlmEngine");
         return 0;
     }
 
-    if (!engine->loadModel(path, static_cast<int>(nGpuLayers))) {
-        LOGE("nativeLoadModel: loadModel failed");
-        delete engine;
-        return 0;
-    }
+    // Build a default ModelConfig, overriding n_gpu_layers from the legacy param
+    ModelConfig config;
+    config.n_gpu_layers = static_cast<int>(nGpuLayers);
 
     // Determine n_ctx based on model file size to avoid OOM on large models
-    // ≥3GB (6B models) → 512,  ≥1.5GB (3B models) → 1024,  others → 2048
-    int n_ctx = 2048;
+    // >=3GB (6B models) -> 512,  >=1.5GB (3B models) -> 1024,  others -> 2048
+    config.n_ctx = 2048;
     struct stat st;
     if (stat(path.c_str(), &st) == 0) {
         int64_t file_mb = st.st_size / (1024 * 1024);
         if (file_mb >= 3000) {
-            n_ctx = 512;
+            config.n_ctx = 512;
         } else if (file_mb >= 1500) {
-            n_ctx = 1024;
+            config.n_ctx = 1024;
         }
-        LOGI("nativeLoadModel: file_size=%lldMB -> n_ctx=%d", (long long)file_mb, n_ctx);
+        LOGI("nativeLoadModel[npullm]: file_size=%lldMB -> n_ctx=%d", (long long)file_mb, config.n_ctx);
     }
 
-    if (!engine->createContext(n_ctx, 4)) {
-        LOGE("nativeLoadModel: createContext failed");
+    // Adapt batch size to context size (legacy behavior)
+    config.n_batch = (config.n_ctx <= 512) ? 256 : 512;
+
+    if (!engine->loadModel(path, config)) {
+        LOGE("nativeLoadModel[npullm]: loadModel failed");
+        delete engine;
+        return 0;
+    }
+
+    if (!engine->createContext(config)) {
+        LOGE("nativeLoadModel[npullm]: createContext failed");
         engine->release();
         delete engine;
         return 0;
     }
 
-    LOGI("nativeLoadModel: success, engine=%p", engine);
+    LOGI("nativeLoadModel[npullm]: success, engine=%p", engine);
     return reinterpret_cast<jlong>(engine);
 }
 
-// ============================================================
-// nativeGenerate
+// nativeGenerate (legacy: npullm)
 //   - Runs text generation (blocking, full result)
 //   - Returns generated text as jstring
-// ============================================================
-
 JNIEXPORT jstring JNICALL
 Java_com_example_npullm_LlmEngine_nativeGenerate(
         JNIEnv* env, jobject /* thiz */,
         jlong enginePtr, jstring prompt, jint maxTokens) {
 
     if (enginePtr == 0) {
-        LOGE("nativeGenerate: null engine pointer");
+        LOGE("nativeGenerate[npullm]: null engine pointer");
         return env->NewStringUTF("");
     }
 
     auto* engine = reinterpret_cast<LlmEngine*>(enginePtr);
     std::string promptStr = jstringToString(env, prompt);
 
-    LOGI("nativeGenerate: prompt_len=%zu  maxTokens=%d",
+    LOGI("nativeGenerate[npullm]: prompt_len=%zu  maxTokens=%d",
          promptStr.size(), (int)maxTokens);
+
+    // Build a default GenerateConfig, overriding max_tokens from the legacy param
+    GenerateConfig genConfig;
+    genConfig.max_tokens = static_cast<int>(maxTokens);
 
     std::string result;
     try {
-        result = engine->generate(promptStr, static_cast<int>(maxTokens));
+        result = engine->generate(promptStr, genConfig);
     } catch (const std::exception& e) {
-        LOGE("nativeGenerate: exception: %s", e.what());
+        LOGE("nativeGenerate[npullm]: exception: %s", e.what());
         return env->NewStringUTF("[error: native exception]");
     } catch (...) {
-        LOGE("nativeGenerate: unknown exception");
+        LOGE("nativeGenerate[npullm]: unknown exception");
         return env->NewStringUTF("[error: unknown native exception]");
     }
 
-    LOGI("nativeGenerate: result_len=%zu bytes", result.size());
+    LOGI("nativeGenerate[npullm]: result_len=%zu bytes", result.size());
     return safeNewStringUTF(env, result.c_str());
 }
 
-// ============================================================
-// nativeStop
-//   - Requests generation to stop
-// ============================================================
-
+// nativeStop (legacy: npullm)
 JNIEXPORT void JNICALL
 Java_com_example_npullm_LlmEngine_nativeStop(
         JNIEnv* /* env */, jobject /* thiz */,
@@ -187,11 +266,7 @@ Java_com_example_npullm_LlmEngine_nativeStop(
     engine->stop();
 }
 
-// ============================================================
-// nativeRelease
-//   - Releases all resources and deletes the engine
-// ============================================================
-
+// nativeRelease (legacy: npullm)
 JNIEXPORT void JNICALL
 Java_com_example_npullm_LlmEngine_nativeRelease(
         JNIEnv* /* env */, jobject /* thiz */,
@@ -209,11 +284,7 @@ Java_com_example_npullm_LlmEngine_nativeRelease(
     delete engine;
 }
 
-// ============================================================
-// nativeGetPerf
-//   - Returns performance info as JSON string
-// ============================================================
-
+// nativeGetPerf (legacy: npullm)
 JNIEXPORT jstring JNICALL
 Java_com_example_npullm_LlmEngine_nativeGetPerf(
         JNIEnv* env, jobject /* thiz */,
@@ -228,6 +299,156 @@ Java_com_example_npullm_LlmEngine_nativeGetPerf(
     PerfInfo perf = engine->getPerf();
 
     // Build JSON manually (avoids pulling in a JSON library)
+    char json[512];
+    snprintf(json, sizeof(json),
+             "{\"pp_tok_s\":%.2f,"
+             "\"tg_tok_s\":%.2f,"
+             "\"n_prompt_tokens\":%d,"
+             "\"n_generated_tokens\":%d,"
+             "\"load_time_ms\":%.1f}",
+             perf.prompt_tok_per_sec,
+             perf.gen_tok_per_sec,
+             perf.n_prompt_tokens,
+             perf.n_generated_tokens,
+             perf.load_time_ms);
+
+    return env->NewStringUTF(json);
+}
+
+// ============================================================
+// New JNI functions (com.example.npuagent) - JSON config based
+// ============================================================
+
+// nativeLoadModel (npuagent: JSON config)
+//   - Creates LlmEngine, loads model, creates context
+//   - All parameters controlled via JSON config string
+//   - Returns engine pointer as jlong (0 on failure)
+JNIEXPORT jlong JNICALL
+Java_com_example_npuagent_LlmEngine_nativeLoadModel(
+        JNIEnv* env, jobject /* thiz */,
+        jstring modelPath, jstring modelConfigJson) {
+
+    std::string path = jstringToString(env, modelPath);
+    if (path.empty()) {
+        LOGE("nativeLoadModel[npuagent]: modelPath is null or empty");
+        return 0;
+    }
+
+    ModelConfig config = parseModelConfig(env, modelConfigJson);
+
+    LOGI("nativeLoadModel[npuagent]: path=%s  n_gpu_layers=%d  n_ctx=%d  n_batch=%d  "
+         "n_threads=%d  flash_attn=%s  kv_cache=%s",
+         path.c_str(), config.n_gpu_layers, config.n_ctx, config.n_batch,
+         config.n_threads, config.flash_attn ? "on" : "off", config.kv_cache_type.c_str());
+
+    auto* engine = new(std::nothrow) LlmEngine();
+    if (!engine) {
+        LOGE("nativeLoadModel[npuagent]: failed to allocate LlmEngine");
+        return 0;
+    }
+
+    if (!engine->loadModel(path, config)) {
+        LOGE("nativeLoadModel[npuagent]: loadModel failed");
+        delete engine;
+        return 0;
+    }
+
+    if (!engine->createContext(config)) {
+        LOGE("nativeLoadModel[npuagent]: createContext failed");
+        engine->release();
+        delete engine;
+        return 0;
+    }
+
+    LOGI("nativeLoadModel[npuagent]: success, engine=%p", engine);
+    return reinterpret_cast<jlong>(engine);
+}
+
+// nativeGenerate (npuagent: JSON config)
+//   - Runs text generation (blocking, full result)
+//   - All generation parameters controlled via JSON config string
+//   - Returns generated text as jstring
+JNIEXPORT jstring JNICALL
+Java_com_example_npuagent_LlmEngine_nativeGenerate(
+        JNIEnv* env, jobject /* thiz */,
+        jlong enginePtr, jstring prompt, jstring generateConfigJson) {
+
+    if (enginePtr == 0) {
+        LOGE("nativeGenerate[npuagent]: null engine pointer");
+        return env->NewStringUTF("");
+    }
+
+    auto* engine = reinterpret_cast<LlmEngine*>(enginePtr);
+    std::string promptStr = jstringToString(env, prompt);
+    GenerateConfig genConfig = parseGenerateConfig(env, generateConfigJson);
+
+    LOGI("nativeGenerate[npuagent]: prompt_len=%zu  max_tokens=%d  temp=%.2f  "
+         "top_k=%d  top_p=%.2f  seed=%d",
+         promptStr.size(), genConfig.max_tokens, genConfig.temperature,
+         genConfig.top_k, genConfig.top_p, genConfig.seed);
+
+    std::string result;
+    try {
+        result = engine->generate(promptStr, genConfig);
+    } catch (const std::exception& e) {
+        LOGE("nativeGenerate[npuagent]: exception: %s", e.what());
+        return env->NewStringUTF("[error: native exception]");
+    } catch (...) {
+        LOGE("nativeGenerate[npuagent]: unknown exception");
+        return env->NewStringUTF("[error: unknown native exception]");
+    }
+
+    LOGI("nativeGenerate[npuagent]: result_len=%zu bytes", result.size());
+    return safeNewStringUTF(env, result.c_str());
+}
+
+// nativeStop (npuagent: same as legacy, shared impl)
+JNIEXPORT void JNICALL
+Java_com_example_npuagent_LlmEngine_nativeStop(
+        JNIEnv* /* env */, jobject /* thiz */,
+        jlong enginePtr) {
+
+    if (enginePtr == 0) {
+        LOGE("nativeStop[npuagent]: null engine pointer");
+        return;
+    }
+
+    auto* engine = reinterpret_cast<LlmEngine*>(enginePtr);
+    engine->stop();
+}
+
+// nativeRelease (npuagent: same as legacy, shared impl)
+JNIEXPORT void JNICALL
+Java_com_example_npuagent_LlmEngine_nativeRelease(
+        JNIEnv* /* env */, jobject /* thiz */,
+        jlong enginePtr) {
+
+    if (enginePtr == 0) {
+        LOGE("nativeRelease[npuagent]: null engine pointer");
+        return;
+    }
+
+    auto* engine = reinterpret_cast<LlmEngine*>(enginePtr);
+    LOGI("nativeRelease[npuagent]: releasing engine=%p", engine);
+
+    engine->release();
+    delete engine;
+}
+
+// nativeGetPerf (npuagent: same as legacy, shared impl)
+JNIEXPORT jstring JNICALL
+Java_com_example_npuagent_LlmEngine_nativeGetPerf(
+        JNIEnv* env, jobject /* thiz */,
+        jlong enginePtr) {
+
+    if (enginePtr == 0) {
+        LOGE("nativeGetPerf[npuagent]: null engine pointer");
+        return env->NewStringUTF("{}");
+    }
+
+    auto* engine = reinterpret_cast<LlmEngine*>(enginePtr);
+    PerfInfo perf = engine->getPerf();
+
     char json[512];
     snprintf(json, sizeof(json),
              "{\"pp_tok_s\":%.2f,"
