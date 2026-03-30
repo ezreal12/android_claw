@@ -1,0 +1,27 @@
+package com.example.npuagent.agent.tools
+
+import com.example.npuagent.agent.Tool
+import com.example.npuagent.agent.ToolResult
+import com.example.npuagent.sandbox.SandboxManager
+import org.json.JSONObject
+
+class ShellTool(private val sandbox: SandboxManager) : Tool {
+    override val name = "shell"
+    override val description = "리눅스 셸에서 명령을 실행합니다. sudo 사용 가능."
+    override val parametersSchema = """{"command":{"type":"string","description":"실행할 셸 명령"}}"""
+
+    override suspend fun execute(args: JSONObject): ToolResult {
+        val command = args.optString("command", "")
+        if (command.isBlank()) return ToolResult(false, "명령이 비어있습니다")
+
+        val session = sandbox.getCurrentSession()
+            ?: return ToolResult(false, "샌드박스 세션이 없습니다. 먼저 샌드박스를 시작하세요.")
+
+        return try {
+            val output = session.executeCommand(command, timeoutMs = 30000)
+            ToolResult(true, output.take(4000))  // 출력 길이 제한
+        } catch (e: Exception) {
+            ToolResult(false, "명령 실행 실패: ${e.message}")
+        }
+    }
+}
