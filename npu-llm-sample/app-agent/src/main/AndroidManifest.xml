@@ -21,6 +21,11 @@
             android:name="libcdsprpc.so"
             android:required="false" />
 
+        <service
+            android:name=".service.AgentForegroundService"
+            android:foregroundServiceType="specialUse"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
