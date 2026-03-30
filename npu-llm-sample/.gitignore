@@ -1,0 +1,45 @@
+# Android / Gradle
+*.iml
+.gradle/
+/local.properties
+/.idea/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+/app/.cxx/
+
+# Generated files
+*.apk
+*.aab
+*.dex
+*.class
+
+# Native build intermediates
+/app/build/
+/app/.cxx/
+
+# HTP skel libraries in assets (built by build-scripts/build-htp-skel.sh)
+# These are binary build artifacts, rebuild with build-htp-skel.sh
+/app/src/main/assets/ggml-hexagon/*.so
+
+# IDL generated stubs (built during HTP skel build)
+/llama-cpp-src/ggml-hexagon/htp/v73/htp_iface_stub.c
+/llama-cpp-src/ggml-hexagon/htp/v73/htp_iface.h
+
+# Model files
+models/
+*.gguf
+
+# Hexagon SDK (downloaded by build-scripts/setup-env.sh)
+.hexagon-sdk/
+build-hexagon-htp/
+
+# Gradle wrapper jar (binary, can be regenerated)
+/gradle/wrapper/gradle-wrapper.jar
+
+# OS files
+.DS_Store
+Thumbs.db
+*~
