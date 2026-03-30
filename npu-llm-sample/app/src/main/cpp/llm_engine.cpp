@@ -76,6 +76,7 @@ bool LlmEngine::loadModel(const std::string& model_path, int n_gpu_layers) {
     // Model params
     llama_model_params mparams = llama_model_default_params();
     mparams.n_gpu_layers = n_gpu_layers;
+    mparams.use_mlock    = false;   // never lock model in RAM on mobile (avoids OOM)
 
     LOGI("loadModel: loading %s  (n_gpu_layers=%d)", model_path.c_str(), n_gpu_layers);
 
@@ -109,14 +110,21 @@ bool LlmEngine::createContext(int n_ctx, int n_threads) {
 
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx           = static_cast<uint32_t>(n_ctx);
-    cparams.n_batch         = 512;
-    cparams.n_ubatch        = 512;
     cparams.n_threads       = n_threads;
     cparams.n_threads_batch = n_threads;
     cparams.offload_kqv     = true;
     cparams.no_perf         = false;   // enable perf counters
+    cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;  // reduce compute buffer memory
+    cparams.type_k          = LM_GGML_TYPE_Q8_0;  // KV cache quantization: save ~50% KV memory
+    cparams.type_v          = LM_GGML_TYPE_Q8_0;
 
-    LOGI("createContext: n_ctx=%d  n_threads=%d", n_ctx, n_threads);
+    // Adapt batch size to context size (smaller ctx = smaller batch for memory savings)
+    uint32_t batch = (n_ctx <= 512) ? 256 : 512;
+    cparams.n_batch  = batch;
+    cparams.n_ubatch = batch;
+
+    LOGI("createContext: n_ctx=%d  n_batch=%u  n_threads=%d  flash_attn=on  kv_type=q8_0",
+         n_ctx, batch, n_threads);
 
     ctx_ = llama_init_from_model(model_, cparams);
     if (!ctx_) {

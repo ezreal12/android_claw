@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <string>
+#include <sys/stat.h>
 #include <android/log.h>
 #include "llm_engine.h"
 
@@ -105,8 +106,21 @@ Java_com_example_npullm_LlmEngine_nativeLoadModel(
         return 0;
     }
 
-    // Default context: 2048 tokens, 4 threads
-    if (!engine->createContext(2048, 4)) {
+    // Determine n_ctx based on model file size to avoid OOM on large models
+    // ≥3GB (6B models) → 512,  ≥1.5GB (3B models) → 1024,  others → 2048
+    int n_ctx = 2048;
+    struct stat st;
+    if (stat(path.c_str(), &st) == 0) {
+        int64_t file_mb = st.st_size / (1024 * 1024);
+        if (file_mb >= 3000) {
+            n_ctx = 512;
+        } else if (file_mb >= 1500) {
+            n_ctx = 1024;
+        }
+        LOGI("nativeLoadModel: file_size=%lldMB -> n_ctx=%d", (long long)file_mb, n_ctx);
+    }
+
+    if (!engine->createContext(n_ctx, 4)) {
         LOGE("nativeLoadModel: createContext failed");
         engine->release();
         delete engine;
