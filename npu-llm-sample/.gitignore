@@ -23,6 +23,11 @@
 # HTP skel libraries in assets (built by build-scripts/build-htp-skel.sh)
 # These are binary build artifacts, rebuild with build-htp-skel.sh
 /app/src/main/assets/ggml-hexagon/*.so
+/npu-llm-engine/src/main/assets/ggml-hexagon/*.so
+
+# Engine module build
+/npu-llm-engine/build/
+/npu-llm-engine/.cxx/
 
 # IDL generated stubs (built during HTP skel build)
 /llama-cpp-src/ggml-hexagon/htp/v73/htp_iface_stub.c

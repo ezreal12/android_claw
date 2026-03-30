@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "npu-llm-sample"
 include(":app")
+include(":npu-llm-engine")
