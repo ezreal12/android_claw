@@ -1,6 +1,7 @@
 package com.example.npuagent.memory
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 
 class MemoryManager(context: Context) {
@@ -10,8 +11,18 @@ class MemoryManager(context: Context) {
     val episodic = EpisodicMemory(context)
     val procedural = ProceduralMemory(memoryDir)
 
+    companion object {
+        private const val TAG = "MemoryManager"
+    }
+
+    init {
+        Log.d(TAG, "MemoryManager initialized")
+    }
+
     fun buildSystemPrompt(): String = buildString {
         append(core.toPromptBlock())
+    }.also { result ->
+        Log.d(TAG, "System prompt built (${result.length} chars)")
     }
 
     fun buildContextBlock(maxEntries: Int = 10): String = buildString {
@@ -27,15 +38,18 @@ class MemoryManager(context: Context) {
     }
 
     fun onChatMessage(role: String, content: String) {
+        Log.d(TAG, "Chat: [$role] ${content.take(50)}")
         episodic.addEpisode("chat", role, content)
     }
 
     fun onHeartbeatResult(action: String, result: String) {
+        Log.d(TAG, "Heartbeat result: $action")
         episodic.addEpisode("heartbeat", "system", "$action: $result",
             metadata = """{"action":"$action"}""")
     }
 
     fun onToolResult(toolName: String, result: String) {
+        Log.d(TAG, "Tool result: $toolName (${result.take(50)})")
         episodic.addEpisode("tool_result", "tool", result,
             metadata = """{"tool":"$toolName"}""")
     }

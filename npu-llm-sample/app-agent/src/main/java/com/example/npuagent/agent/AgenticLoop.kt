@@ -29,7 +29,8 @@ class AgenticLoop(
     suspend fun run(
         userMessage: String? = null,
         isHeartbeat: Boolean = false
-    ): LoopResult = withTimeout(TOTAL_TIMEOUT_MS) {
+    ): LoopResult = try { withTimeout(TOTAL_TIMEOUT_MS) {
+        Log.i(TAG, "run() userMessage=${userMessage?.take(50)}, isHeartbeat=$isHeartbeat")
         val systemPrompt = buildSystemPrompt(isHeartbeat)
         val conversationHistory = mutableListOf<Pair<String, String>>()  // role, content
 
@@ -107,6 +108,7 @@ class AgenticLoop(
             } else {
                 // Parse error
                 consecutiveParseErrors++
+                Log.w(TAG, "Parse error #$consecutiveParseErrors: ${llmOutput.take(200)}")
                 if (consecutiveParseErrors >= 2) {
                     finalResponse = llmOutput  // Give up parsing, return raw output
                     break
@@ -116,11 +118,19 @@ class AgenticLoop(
             }
         }
 
+        if (turns >= MAX_TURNS || totalToolCalls >= MAX_TOOL_CALLS) {
+            Log.w(TAG, "Loop limit reached: turns=$turns, toolCalls=$totalToolCalls")
+        }
+
         if (isHeartbeat && finalResponse.isNotBlank()) {
             memory.onHeartbeatResult("heartbeat_response", finalResponse.take(200))
         }
 
+        Log.i(TAG, "Loop result: response=${finalResponse.take(100)}, turns=$turns, tools=$totalToolCalls")
         LoopResult(finalResponse, totalToolCalls, turns)
+    } } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        Log.e(TAG, "Agentic loop timed out after ${TOTAL_TIMEOUT_MS}ms")
+        throw e
     }
 
     private fun buildSystemPrompt(isHeartbeat: Boolean): String = buildString {

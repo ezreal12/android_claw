@@ -1,6 +1,7 @@
 package com.example.npuagent.sandbox
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
 
@@ -10,6 +11,10 @@ class SandboxManager(private val context: Context) {
     private val binDir = File(filesDir, "bin").also { it.mkdirs() }
 
     private var currentSession: PtySession? = null
+
+    companion object {
+        private const val TAG = "SandboxManager"
+    }
 
     fun isRootfsInstalled(): Boolean {
         return File(rootfsDir, "bin/bash").exists()
@@ -22,6 +27,7 @@ class SandboxManager(private val context: Context) {
      * Falls back to plain shell if rootfs not installed.
      */
     fun createSession(scope: CoroutineScope, rows: Int = 40, cols: Int = 120): PtySession {
+        Log.i(TAG, "Creating session (rootfs=${isRootfsInstalled()})")
         val cmd: String
         val workDir: String
         val envVars: Array<String>
@@ -54,9 +60,11 @@ class SandboxManager(private val context: Context) {
 
         val fd = PtyNative.nativeCreateSubprocess(cmd, workDir, envVars, rows, cols)
         if (fd < 0) {
+            Log.e(TAG, "Failed to create subprocess")
             throw RuntimeException("Failed to create PTY subprocess")
         }
 
+        Log.i(TAG, "Session created, fd=$fd")
         val session = PtySession(fd, scope)
         session.start()
         currentSession = session
@@ -66,6 +74,7 @@ class SandboxManager(private val context: Context) {
     fun getCurrentSession(): PtySession? = currentSession
 
     fun closeSession() {
+        Log.d(TAG, "Session closed")
         currentSession?.close()
         currentSession = null
     }

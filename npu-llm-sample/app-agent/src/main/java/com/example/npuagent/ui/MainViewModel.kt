@@ -1,6 +1,7 @@
 package com.example.npuagent.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.npuagent.agent.AgentController
@@ -12,6 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    companion object {
+        private const val TAG = "MainViewModel"
+    }
 
     val agentController = AgentController(application)
 
@@ -32,10 +37,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 _initError.value = null
                 val model = settingsViewModel.selectedModel
+                Log.i(TAG, "Initializing: model=${model.displayName}")
 
                 // Check if model is downloaded
                 val modelFile = ModelDownloader.getModelFile(getApplication(), model)
                 if (!modelFile.exists() || modelFile.length() == 0L) {
+                    Log.i(TAG, "Download starting: ${model.displayName}")
                     _downloadProgress.value = 0f
                     val result = ModelDownloader.download(
                         context = getApplication(),
@@ -45,10 +52,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _downloadProgress.value = null
                     if (result.isFailure) {
                         _initError.value = "모델 다운로드 실패: ${result.exceptionOrNull()?.message}"
+                        Log.e(TAG, "Download failed", result.exceptionOrNull())
                         return@launch
                     }
+                    Log.i(TAG, "Download completed: ${model.displayName}")
                 }
 
+                Log.i(TAG, "Loading model...")
                 val modelPath = ModelDownloader.getModelFile(getApplication(), model).absolutePath
                 val modelConfig = settingsViewModel.buildModelConfig()
                 val generateConfig = settingsViewModel.buildGenerateConfig()
@@ -56,13 +66,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 agentController.generateConfig = generateConfig
                 agentController.initialize(modelPath, modelConfig)
                 _isInitialized.value = true
+                Log.i(TAG, "Agent initialized successfully")
             } catch (e: Exception) {
+                Log.e(TAG, "Init failed", e)
                 _initError.value = "초기화 실패: ${e.message}"
             }
         }
     }
 
     fun stopAgent() {
+        Log.i(TAG, "Agent stopped")
         agentController.stop()
         _isInitialized.value = false
     }

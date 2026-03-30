@@ -1,8 +1,17 @@
 package com.example.npuagent.sandbox
 
+import android.util.Log
+
 object PtyNative {
+    private const val TAG = "PtyNative"
+
     init {
-        System.loadLibrary("npuagent_pty")
+        try {
+            System.loadLibrary("npuagent_pty")
+            Log.i(TAG, "PTY library loaded")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load PTY library", e)
+        }
     }
 
     external fun nativeCreateSubprocess(

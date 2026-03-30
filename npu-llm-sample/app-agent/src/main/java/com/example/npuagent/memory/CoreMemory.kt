@@ -1,5 +1,6 @@
 package com.example.npuagent.memory
 
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -30,6 +31,7 @@ class CoreMemory(private val baseDir: File) {
         if (!taskQueueFile.exists()) {
             taskQueueFile.writeText("[]")
         }
+        Log.d(TAG, "CoreMemory initialized at ${baseDir.absolutePath}")
     }
 
     fun getIdentity(): String = identityFile.readText()
@@ -52,13 +54,17 @@ class CoreMemory(private val baseDir: File) {
                     description = obj.optString("description", "")
                 )
             }
-        } catch (e: Exception) { emptyList() }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to parse task queue", e)
+            emptyList()
+        }
     }
 
     fun addTask(task: AgentTask) {
         val tasks = getTaskQueue().toMutableList()
         tasks.add(task)
         saveTaskQueue(tasks)
+        Log.d(TAG, "Task added: ${task.id} - ${task.title}")
     }
 
     fun updateTask(taskId: String, status: String) {
@@ -68,7 +74,10 @@ class CoreMemory(private val baseDir: File) {
         saveTaskQueue(tasks)
     }
 
-    fun completeTask(taskId: String) = updateTask(taskId, "done")
+    fun completeTask(taskId: String) {
+        Log.d(TAG, "Task completed: $taskId")
+        updateTask(taskId, "done")
+    }
     fun removeCompletedTasks() {
         val tasks = getTaskQueue().filter { it.status != "done" }
         saveTaskQueue(tasks)
@@ -87,9 +96,11 @@ class CoreMemory(private val baseDir: File) {
             })
         }
         taskQueueFile.writeText(arr.toString(2))
+        Log.d(TAG, "Saved ${tasks.size} tasks")
     }
 
     fun toPromptBlock(): String = buildString {
+        Log.d(TAG, "Building prompt block")
         appendLine("## 너의 정체성")
         appendLine(getIdentity())
         appendLine()
@@ -109,6 +120,7 @@ class CoreMemory(private val baseDir: File) {
     }
 
     companion object {
+        private const val TAG = "CoreMemory"
         private val DEFAULT_IDENTITY = """
 너는 NPU Agent이다. Galaxy S25 Ultra의 NPU에서 구동되는 자율 AI 에이전트이다.
 너는 리눅스 샌드박스(Ubuntu)를 자유롭게 조작할 수 있다.

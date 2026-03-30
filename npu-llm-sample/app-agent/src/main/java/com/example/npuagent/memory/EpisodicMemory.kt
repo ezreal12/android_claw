@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 
 data class Episode(
     val id: Long = 0,
@@ -17,6 +18,7 @@ data class Episode(
 
 class EpisodicDbHelper(context: Context) : SQLiteOpenHelper(context, "episodic.db", null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
+        Log.d("EpisodicMemory", "Creating episodic database")
         db.execSQL("""
             CREATE TABLE episodes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,6 +42,10 @@ class EpisodicDbHelper(context: Context) : SQLiteOpenHelper(context, "episodic.d
 class EpisodicMemory(context: Context) {
     private val dbHelper = EpisodicDbHelper(context)
 
+    companion object {
+        private const val TAG = "EpisodicMemory"
+    }
+
     fun addEpisode(type: String, role: String, content: String, metadata: String? = null) {
         val db = dbHelper.writableDatabase
         val values = ContentValues().apply {
@@ -50,6 +56,7 @@ class EpisodicMemory(context: Context) {
             put("metadata", metadata)
         }
         db.insert("episodes", null, values)
+        Log.d(TAG, "Episode added: type=$type, role=$role")
     }
 
     fun getRecentEpisodes(limit: Int = 20): List<Episode> {
@@ -87,6 +94,7 @@ class EpisodicMemory(context: Context) {
         val cutoff = System.currentTimeMillis() - keepDays * 86400000L
         val db = dbHelper.writableDatabase
         db.delete("episodes", "timestamp < ?", arrayOf(cutoff.toString()))
+        Log.i(TAG, "Pruned old episodes (keepDays=$keepDays)")
     }
 
     fun toRecentContextBlock(maxEntries: Int = 10): String = buildString {

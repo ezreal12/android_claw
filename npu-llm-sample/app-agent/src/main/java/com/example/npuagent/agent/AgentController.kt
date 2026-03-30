@@ -42,12 +42,16 @@ class AgentController(private val context: Context) {
     var generateConfig = GenerateConfig.CHAT
 
     suspend fun initialize(modelPath: String, config: ModelConfig = modelConfig) {
+        Log.i(TAG, "Initializing agent: modelPath=$modelPath, config=$config")
         _state.value = AgentState.LOADING
+        Log.d(TAG, "State: ${_state.value}")
         modelConfig = config
 
         val loaded = engine.loadModel(context, modelPath, config)
         if (!loaded) {
             _state.value = AgentState.STOPPED
+            Log.d(TAG, "State: ${_state.value}")
+            Log.e(TAG, "Model loading failed: modelPath=$modelPath")
             throw RuntimeException("모델 로딩 실패")
         }
 
@@ -70,14 +74,17 @@ class AgentController(private val context: Context) {
         agenticLoop = AgenticLoop(engine, toolRouter, memory, generateConfig)
 
         _state.value = AgentState.IDLE
+        Log.d(TAG, "State: ${_state.value}")
         startEventLoop()
         heartbeat.start()
         Log.i(TAG, "Agent initialized, heartbeat started")
     }
 
     private fun startEventLoop() {
+        Log.i(TAG, "Event loop started")
         scope.launch {
             EventBus.events.collect { event ->
+                Log.d(TAG, "Handling event: ${event.javaClass.simpleName}")
                 when (event) {
                     is AgentEvent.UserChat -> handleUserChat(event.message)
                     is AgentEvent.Heartbeat -> handleHeartbeat()
@@ -90,8 +97,10 @@ class AgentController(private val context: Context) {
     }
 
     private suspend fun handleUserChat(message: String) {
+        Log.d(TAG, "handleUserChat() called")
         loopMutex.withLock {
             _state.value = AgentState.THINKING
+            Log.d(TAG, "State: ${_state.value}")
             addChatMessage("user", message)
             try {
                 val result = agenticLoop.run(userMessage = message)
@@ -103,13 +112,19 @@ class AgentController(private val context: Context) {
                 Log.e(TAG, "Chat error", e)
             }
             _state.value = AgentState.IDLE
+            Log.d(TAG, "State: ${_state.value}")
         }
     }
 
     private suspend fun handleHeartbeat() {
-        if (loopMutex.isLocked) return  // Skip if already processing
+        if (loopMutex.isLocked) {
+            Log.d(TAG, "Heartbeat skipped - mutex locked")
+            return
+        }
+        Log.d(TAG, "handleHeartbeat() called")
         loopMutex.withLock {
             _state.value = AgentState.HEARTBEAT
+            Log.d(TAG, "State: ${_state.value}")
             try {
                 val result = agenticLoop.run(isHeartbeat = true)
                 if (result.response.isNotBlank()) {
@@ -120,20 +135,24 @@ class AgentController(private val context: Context) {
                 Log.e(TAG, "Heartbeat error", e)
             }
             _state.value = AgentState.IDLE
+            Log.d(TAG, "State: ${_state.value}")
         }
     }
 
     private suspend fun handleShellOutput(output: String) {
+        Log.d(TAG, "handleShellOutput() called (${output.length} chars)")
         // Only process significant output
         if (output.length > 10) {
             loopMutex.withLock {
                 _state.value = AgentState.ACTING
+                Log.d(TAG, "State: ${_state.value}")
                 try {
                     agenticLoop.run(userMessage = "셸 출력 발생:\n$output")
                 } catch (e: Exception) {
                     Log.e(TAG, "Shell output handling error", e)
                 }
                 _state.value = AgentState.IDLE
+                Log.d(TAG, "State: ${_state.value}")
             }
         }
     }
@@ -145,6 +164,7 @@ class AgentController(private val context: Context) {
     }
 
     fun sendMessage(message: String) {
+        Log.d(TAG, "sendMessage: ${message.take(100)}")
         EventBus.tryEmit(AgentEvent.UserChat(message))
     }
 
@@ -157,6 +177,7 @@ class AgentController(private val context: Context) {
     }
 
     fun release() {
+        Log.i(TAG, "Agent released")
         stop()
         engine.release()
         scope.cancel()

@@ -1,5 +1,6 @@
 package com.example.npuagent.memory
 
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -17,6 +18,10 @@ data class Procedure(
 class ProceduralMemory(private val baseDir: File) {
     private val procDir = File(baseDir, "procedural").also { it.mkdirs() }
     private val procFile = File(procDir, "procedures.json")
+
+    companion object {
+        private const val TAG = "ProceduralMemory"
+    }
 
     init {
         if (!procFile.exists()) procFile.writeText("[]")
@@ -42,7 +47,10 @@ class ProceduralMemory(private val baseDir: File) {
                     confidence = obj.optDouble("confidence", 0.5).toFloat()
                 )
             }.toMutableList()
-        } catch (e: Exception) { mutableListOf() }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load procedures", e)
+            mutableListOf()
+        }
     }
 
     private fun saveAll(procs: List<Procedure>) {
@@ -68,6 +76,7 @@ class ProceduralMemory(private val baseDir: File) {
         val idx = procs.indexOfFirst { it.name == procedure.name }
         if (idx >= 0) procs[idx] = procedure else procs.add(procedure)
         saveAll(procs)
+        Log.d(TAG, "Procedure saved: ${procedure.name}")
     }
 
     fun recordSuccess(name: String) {
@@ -80,6 +89,7 @@ class ProceduralMemory(private val baseDir: File) {
                 confidence = ((p.successCount + 1).toFloat() / (p.successCount + p.failureCount + 1)).coerceIn(0f, 1f)
             )
             saveAll(procs)
+            Log.d(TAG, "Success recorded: $name")
         }
     }
 
@@ -94,6 +104,7 @@ class ProceduralMemory(private val baseDir: File) {
                 confidence = (p.successCount.toFloat() / (p.successCount + p.failureCount + 1)).coerceIn(0f, 1f)
             )
             saveAll(procs)
+            Log.w(TAG, "Failure recorded: $name - $reason")
         }
     }
 

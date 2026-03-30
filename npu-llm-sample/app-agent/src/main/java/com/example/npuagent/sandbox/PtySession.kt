@@ -1,5 +1,6 @@
 package com.example.npuagent.sandbox
 
+import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -12,6 +13,10 @@ class PtySession(
     private val fd: Int,
     private val scope: CoroutineScope
 ) {
+    companion object {
+        private const val TAG = "PtySession"
+    }
+
     private val _output = MutableSharedFlow<String>(replay = 100, extraBufferCapacity = 1000)
     val outputFlow: SharedFlow<String> = _output
 
@@ -33,6 +38,7 @@ class PtySession(
     private val outputStream = FileOutputStream(fileDescriptor)
 
     fun start() {
+        Log.d(TAG, "PTY session started, fd=$fd")
         readJob = scope.launch(Dispatchers.IO) {
             val buffer = ByteArray(4096)
             try {
@@ -45,6 +51,7 @@ class PtySession(
                 }
             } catch (e: Exception) {
                 if (!isClosed) {
+                    Log.e(TAG, "PTY read error", e)
                     _output.emit("\n[PTY 읽기 오류: ${e.message}]\n")
                 }
             }
@@ -52,17 +59,21 @@ class PtySession(
     }
 
     suspend fun write(command: String) {
+        Log.d(TAG, "Writing to PTY: ${command.take(100)}")
         withContext(Dispatchers.IO) {
             try {
                 outputStream.write(command.toByteArray())
                 outputStream.flush()
             } catch (e: Exception) {
+                Log.e(TAG, "PTY write error", e)
                 _output.emit("\n[PTY 쓰기 오류: ${e.message}]\n")
             }
         }
     }
 
     suspend fun executeCommand(command: String, timeoutMs: Long = 30000): String {
+        Log.d(TAG, "Executing: ${command.take(100)}")
+        val startTime = System.currentTimeMillis()
         val marker = "___CMD_DONE_${System.currentTimeMillis()}___"
         val fullCommand = "$command; echo $marker\n"
 
@@ -87,6 +98,8 @@ class PtySession(
         // Remove the marker and command echo from output
         val result = collected.toString()
         val markerIdx = result.indexOf(marker)
+        val elapsed = System.currentTimeMillis() - startTime
+        Log.d(TAG, "Command completed in ${elapsed}ms")
         return if (markerIdx >= 0) {
             result.substring(0, markerIdx).trim()
         } else {
@@ -101,6 +114,7 @@ class PtySession(
     fun getFullOutput(): String = outputBuffer.toString()
 
     fun close() {
+        Log.d(TAG, "PTY session closed")
         isClosed = true
         readJob?.cancel()
         try { inputStream.close() } catch (_: Exception) {}

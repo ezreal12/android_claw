@@ -1,8 +1,10 @@
 package com.example.npuagent.agent
 
+import android.util.Log
 import org.json.JSONObject
 
 object ToolCallParser {
+    private const val TAG = "ToolCallParser"
     private val TOOL_CALL_REGEX = Regex("""<tool_call>\s*(\{.*?\})\s*</tool_call>""", RegexOption.DOT_MATCHES_ALL)
     private const val NO_ACTION = "NO_ACTION"
 
@@ -11,6 +13,7 @@ object ToolCallParser {
      * Returns Pair(textResponse, toolCall) - one will be null.
      */
     fun parse(llmOutput: String): Pair<String?, ToolCall?> {
+        Log.d(TAG, "Parsing LLM output (${llmOutput.length} chars)")
         if (isNoAction(llmOutput)) return Pair(null, null)
 
         val match = TOOL_CALL_REGEX.find(llmOutput)
@@ -19,19 +22,25 @@ object ToolCallParser {
                 val json = JSONObject(match.groupValues[1])
                 val name = json.getString("name")
                 val arguments = json.optJSONObject("arguments") ?: JSONObject()
+                Log.d(TAG, "Tool call found: $name")
                 Pair(null, ToolCall(name, arguments))
             } catch (e: Exception) {
                 // JSON 파싱 실패 - 텍스트로 처리
+                Log.e(TAG, "JSON parse error: ${e.message}", e)
                 Pair(llmOutput, null)
             }
         }
 
         // 도구 호출 없음 - 순수 텍스트 응답
-        return Pair(llmOutput.trim(), null)
+        val text = llmOutput.trim()
+        Log.d(TAG, "Text response (${text.length} chars)")
+        return Pair(text, null)
     }
 
     fun isNoAction(output: String): Boolean {
-        return output.trim().uppercase().contains(NO_ACTION)
+        val result = output.trim().uppercase().contains(NO_ACTION)
+        Log.d(TAG, "isNoAction check: ${output.trim().take(20)}... result=$result")
+        return result
     }
 
     /**
