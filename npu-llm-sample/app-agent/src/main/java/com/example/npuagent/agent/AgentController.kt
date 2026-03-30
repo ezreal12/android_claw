@@ -45,7 +45,7 @@ class AgentController(private val context: Context) {
         _state.value = AgentState.LOADING
         modelConfig = config
 
-        val loaded = engine.loadModel(modelPath, config)
+        val loaded = engine.loadModel(context, modelPath, config)
         if (!loaded) {
             _state.value = AgentState.STOPPED
             throw RuntimeException("모델 로딩 실패")

@@ -72,17 +72,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         nThreads = model.defaultModelConfig.nThreads
     }
 
-    fun setNCtx(value: Int) { nCtx = value }
-    fun setNThreads(value: Int) { nThreads = value }
-    fun setNBatch(value: Int) { nBatch = value }
-    fun setFlashAttn(value: Boolean) { flashAttn = value }
-    fun setKvCacheType(value: String) { kvCacheType = value }
+    fun updateNCtx(value: Int) { nCtx = value }
+    fun updateNThreads(value: Int) { nThreads = value }
+    fun updateNBatch(value: Int) { nBatch = value }
+    fun updateFlashAttn(value: Boolean) { flashAttn = value }
+    fun updateKvCacheType(value: String) { kvCacheType = value }
 
-    fun setMaxTokens(value: Int) { maxTokens = value }
-    fun setTemperature(value: Float) { temperature = value }
-    fun setTopK(value: Int) { topK = value }
-    fun setTopP(value: Float) { topP = value }
-    fun setSeed(value: Int) { seed = value }
+    fun updateMaxTokens(value: Int) { maxTokens = value }
+    fun updateTemperature(value: Float) { temperature = value }
+    fun updateTopK(value: Int) { topK = value }
+    fun updateTopP(value: Float) { topP = value }
+    fun updateSeed(value: Int) { seed = value }
     fun randomizeSeed() { seed = Random.nextInt() }
 
     // ── Build configs ──

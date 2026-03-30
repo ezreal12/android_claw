@@ -90,7 +90,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         PresetChipRow(
             options = listOf(512, 1024, 2048, 4096),
             selected = viewModel.nCtx,
-            onSelect = { viewModel.setNCtx(it) },
+            onSelect = { viewModel.updateNCtx(it) },
             labelSuffix = ""
         )
 
@@ -98,7 +98,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         SettingLabel("n_threads (스레드 수): ${viewModel.nThreads}")
         Slider(
             value = viewModel.nThreads.toFloat(),
-            onValueChange = { viewModel.setNThreads(it.roundToInt()) },
+            onValueChange = { viewModel.updateNThreads(it.roundToInt()) },
             valueRange = 1f..8f,
             steps = 6,
             modifier = Modifier.fillMaxWidth()
@@ -109,7 +109,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         PresetChipRow(
             options = listOf(128, 256, 512),
             selected = viewModel.nBatch,
-            onSelect = { viewModel.setNBatch(it) },
+            onSelect = { viewModel.updateNBatch(it) },
             labelSuffix = ""
         )
 
@@ -122,7 +122,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             Text("flash_attn (플래시 어텐션)", style = MaterialTheme.typography.bodyLarge)
             Switch(
                 checked = viewModel.flashAttn,
-                onCheckedChange = { viewModel.setFlashAttn(it) }
+                onCheckedChange = { viewModel.updateFlashAttn(it) }
             )
         }
 
@@ -130,7 +130,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         SettingLabel("kv_cache_type (KV 캐시 타입)")
         KvCacheSegmentedRow(
             selected = viewModel.kvCacheType,
-            onSelect = { viewModel.setKvCacheType(it) }
+            onSelect = { viewModel.updateKvCacheType(it) }
         )
 
         HorizontalDivider()
@@ -144,7 +144,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         SettingLabel("max_tokens: ${viewModel.maxTokens}")
         Slider(
             value = viewModel.maxTokens.toFloat(),
-            onValueChange = { viewModel.setMaxTokens(it.roundToInt()) },
+            onValueChange = { viewModel.updateMaxTokens(it.roundToInt()) },
             valueRange = 64f..4096f,
             modifier = Modifier.fillMaxWidth()
         )
@@ -154,7 +154,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         Slider(
             value = viewModel.temperature,
             onValueChange = {
-                viewModel.setTemperature((it * 10).roundToInt() / 10f)
+                viewModel.updateTemperature((it * 10).roundToInt() / 10f)
             },
             valueRange = 0f..2f,
             steps = 19,
@@ -165,7 +165,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         SettingLabel("top_k: ${viewModel.topK}")
         Slider(
             value = viewModel.topK.toFloat(),
-            onValueChange = { viewModel.setTopK(it.roundToInt()) },
+            onValueChange = { viewModel.updateTopK(it.roundToInt()) },
             valueRange = 1f..100f,
             steps = 98,
             modifier = Modifier.fillMaxWidth()
@@ -176,7 +176,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         Slider(
             value = viewModel.topP,
             onValueChange = {
-                viewModel.setTopP((it * 20).roundToInt() / 20f)
+                viewModel.updateTopP((it * 20).roundToInt() / 20f)
             },
             valueRange = 0f..1f,
             steps = 19,
@@ -193,7 +193,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             OutlinedTextField(
                 value = viewModel.seed.toString(),
                 onValueChange = { text ->
-                    text.toIntOrNull()?.let { viewModel.setSeed(it) }
+                    text.toIntOrNull()?.let { viewModel.updateSeed(it) }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),

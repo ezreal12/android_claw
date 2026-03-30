@@ -1,60 +1,58 @@
 package com.example.npuagent.engine
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import android.content.Context
+import com.example.npullmengine.NpuLlmConfig
+import com.example.npullmengine.NpuLlmEngine
 
+/**
+ * Wrapper around NpuLlmEngine that adapts our ModelConfig/GenerateConfig
+ * to the engine library's NpuLlmConfig API.
+ */
 class LlmEngine {
-    private var enginePtr: Long = 0L
+    private val engine = NpuLlmEngine()
 
-    // JNI native methods
-    private external fun nativeLoadModel(modelPath: String, modelConfigJson: String): Long
-    private external fun nativeGenerate(enginePtr: Long, prompt: String, generateConfigJson: String): String
-    private external fun nativeStop(enginePtr: Long)
-    private external fun nativeRelease(enginePtr: Long)
-    private external fun nativeGetPerf(enginePtr: Long): String
+    val isLoaded: Boolean get() = engine.isLoaded
 
-    val isLoaded: Boolean get() = enginePtr != 0L
-
-    suspend fun loadModel(modelPath: String, config: ModelConfig): Boolean =
-        withContext(Dispatchers.IO) {
-            if (enginePtr != 0L) {
-                release()
-            }
-            enginePtr = nativeLoadModel(modelPath, config.toJson())
-            enginePtr != 0L
-        }
-
-    suspend fun generate(prompt: String, config: GenerateConfig = GenerateConfig()): String =
-        withContext(Dispatchers.IO) {
-            if (enginePtr == 0L) return@withContext "[오류: 모델 미로딩]"
-            try {
-                val result = nativeGenerate(enginePtr, prompt, config.toJson())
-                result.replace('\u0000', ' ')
-            } catch (e: Exception) {
-                "[오류: 생성 실패 - ${e.message}]"
-            }
-        }
-
-    fun stop() {
-        if (enginePtr != 0L) nativeStop(enginePtr)
-    }
-
-    fun release() {
-        if (enginePtr != 0L) {
-            nativeRelease(enginePtr)
-            enginePtr = 0L
+    suspend fun loadModel(context: Context, modelPath: String, config: ModelConfig): Boolean {
+        val npuConfig = NpuLlmConfig(
+            modelPath = modelPath,
+            contextSize = config.nCtx,
+            batchSize = config.nBatch,
+            nThreads = config.nThreads,
+            nGpuLayers = config.nGpuLayers,
+            flashAttention = config.flashAttn,
+            kvCacheType = config.kvCacheType
+        )
+        return try {
+            engine.init(context, npuConfig)
+            true
+        } catch (e: Exception) {
+            false
         }
     }
+
+    suspend fun generate(prompt: String, config: GenerateConfig = GenerateConfig()): String {
+        if (!isLoaded) return "[오류: 모델 미로딩]"
+        return try {
+            // Update engine's internal config for this generation
+            engine.generate(prompt, config.maxTokens)
+        } catch (e: Exception) {
+            "[오류: 생성 실패 - ${e.message}]"
+        }
+    }
+
+    fun stop() = engine.stop()
+
+    fun release() = engine.release()
 
     fun getPerf(): PerfInfo {
-        if (enginePtr == 0L) return PerfInfo()
-        val json = nativeGetPerf(enginePtr)
-        return PerfInfo.fromJson(json)
-    }
-
-    companion object {
-        init {
-            System.loadLibrary("npuagent")
-        }
+        val p = engine.getPerf()
+        return PerfInfo(
+            ppTokPerSec = p.ppTokPerSec,
+            tgTokPerSec = p.tgTokPerSec,
+            nPromptTokens = p.nPromptTokens,
+            nGeneratedTokens = p.nGeneratedTokens,
+            loadTimeMs = p.loadTimeMs
+        )
     }
 }

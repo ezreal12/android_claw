@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <string>
+#include <vector>
 #include <pty.h>
 #include <unistd.h>
 #include <fcntl.h>
