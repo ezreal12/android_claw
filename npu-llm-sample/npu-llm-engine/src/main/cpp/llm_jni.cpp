@@ -60,6 +60,26 @@ static jstring safeNewStringUTF(JNIEnv* env, const char* src) {
 #include <cstdlib>
 #include <cstring>
 
+static std::string jsonUnescape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '\\' && i + 1 < s.size()) {
+            switch (s[i + 1]) {
+                case '/':  out += '/';  i++; break;
+                case '\\': out += '\\'; i++; break;
+                case '"':  out += '"';  i++; break;
+                case 'n':  out += '\n'; i++; break;
+                case 't':  out += '\t'; i++; break;
+                default:   out += s[i]; break;
+            }
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
 static std::string jsonStr(const std::string& json, const char* key) {
     std::string needle = std::string("\"") + key + "\"";
     auto pos = json.find(needle);
@@ -70,7 +90,7 @@ static std::string jsonStr(const std::string& json, const char* key) {
     if (q1 == std::string::npos) return "";
     auto q2 = json.find('"', q1 + 1);
     if (q2 == std::string::npos) return "";
-    return json.substr(q1 + 1, q2 - q1 - 1);
+    return jsonUnescape(json.substr(q1 + 1, q2 - q1 - 1));
 }
 
 static int jsonInt(const std::string& json, const char* key, int def) {

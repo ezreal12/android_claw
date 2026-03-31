@@ -1,6 +1,7 @@
 package com.example.npullmengine
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -37,6 +38,8 @@ class NpuLlmEngine {
     private external fun nativeGetPerf(enginePtr: Long): String
 
     companion object {
+        private const val TAG = "NpuLlmEngine"
+
         @Volatile
         private var npuInitialized = false
 
@@ -68,6 +71,9 @@ class NpuLlmEngine {
     /**
      * Load model with the given configuration.
      *
+     * HTP sessions are created once per process (singleton). If a previous model
+     * is loaded, it is released first. The same sessions are reused for the new model.
+     *
      * @throws UnsupportedOperationException if NPU is not initialized.
      * @throws IllegalStateException if model loading fails.
      */
@@ -75,6 +81,13 @@ class NpuLlmEngine {
         withContext(Dispatchers.IO) {
             if (!npuInitialized) {
                 initializeNpu(context)
+            }
+
+            // Release previous engine if loaded (sessions persist and are reused)
+            if (enginePtr != 0L) {
+                Log.i(TAG, "Releasing previous engine before re-init")
+                nativeRelease(enginePtr)
+                enginePtr = 0L
             }
 
             cfg.validate()
@@ -87,6 +100,7 @@ class NpuLlmEngine {
                         "Ensure the file exists and is a valid GGUF model."
                 )
             }
+            Log.i(TAG, "Model loaded successfully")
             true
         }
 

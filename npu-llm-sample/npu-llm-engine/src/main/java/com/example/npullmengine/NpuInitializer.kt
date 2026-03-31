@@ -49,7 +49,6 @@ object NpuInitializer {
 
         try {
             Os.setenv("ADSP_LIBRARY_PATH", htpDir.absolutePath, true)
-            Os.setenv("LM_GGML_HEXAGON_NDEV", "16", true)
             Log.i(TAG, "ADSP_LIBRARY_PATH set to: ${htpDir.absolutePath}")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to set environment variables: ${e.message}")
@@ -59,6 +58,15 @@ object NpuInitializer {
         initialized = true
         Log.i(TAG, "NPU initialisation complete")
         return true
+    }
+
+    fun setSessionCount(ndev: Int) {
+        try {
+            Os.setenv("LM_GGML_HEXAGON_NDEV", ndev.toString(), true)
+            Log.i(TAG, "HTP session count set to: $ndev")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to set LM_GGML_HEXAGON_NDEV: ${e.message}")
+        }
     }
 
     fun isHexagonSupported(): Boolean {
