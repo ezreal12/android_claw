@@ -44,7 +44,10 @@ class PtySession(
             try {
                 while (isActive && !isClosed) {
                     val bytesRead = inputStream.read(buffer)
-                    if (bytesRead <= 0) break
+                    if (bytesRead <= 0) {
+                        _output.emit("\n[셸 프로세스 종료]\n")
+                        break
+                    }
                     val text = String(buffer, 0, bytesRead)
                     outputBuffer.append(text)
                     _output.emit(text)

@@ -15,7 +15,7 @@ object PtyNative {
     }
 
     external fun nativeCreateSubprocess(
-        cmd: String, workDir: String, envVars: Array<String>?,
+        cmd: String, args: Array<String>?, workDir: String, envVars: Array<String>?,
         rows: Int, cols: Int
     ): Int
 

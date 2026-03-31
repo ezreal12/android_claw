@@ -4,6 +4,8 @@
 #include <pty.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
+#include <signal.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <cerrno>
@@ -28,11 +30,22 @@ extern "C" {
 JNIEXPORT jint JNICALL
 Java_com_example_npuagent_sandbox_PtyNative_nativeCreateSubprocess(
         JNIEnv* env, jobject /* thiz */,
-        jstring cmd, jstring workDir, jobjectArray envVars,
+        jstring cmd, jobjectArray args, jstring workDir, jobjectArray envVars,
         jint rows, jint cols) {
 
     std::string cmdStr = jstringToStdString(env, cmd);
     std::string workDirStr = jstringToStdString(env, workDir);
+
+    // Collect args from Java parameter
+    std::vector<std::string> argStrings;
+    if (args) {
+        int argLen = env->GetArrayLength(args);
+        for (int i = 0; i < argLen; i++) {
+            auto jstr = (jstring) env->GetObjectArrayElement(args, i);
+            argStrings.push_back(jstringToStdString(env, jstr));
+            env->DeleteLocalRef(jstr);
+        }
+    }
 
     // Collect environment variables
     std::vector<std::string> envStrings;
@@ -64,6 +77,26 @@ Java_com_example_npuagent_sandbox_PtyNative_nativeCreateSubprocess(
 
     if (pid == 0) {
         // Child process
+
+        // Unblock all signals (Termux pattern) - Android may have blocked some
+        sigset_t signals_to_unblock;
+        sigfillset(&signals_to_unblock);
+        sigprocmask(SIG_UNBLOCK, &signals_to_unblock, nullptr);
+
+        // Close all fds > 2 that leaked from Android Java process
+        DIR* proc_fd_dir = opendir("/proc/self/fd");
+        if (proc_fd_dir) {
+            int dir_fd = dirfd(proc_fd_dir);
+            struct dirent* entry;
+            while ((entry = readdir(proc_fd_dir)) != nullptr) {
+                int fd_num = atoi(entry->d_name);
+                if (fd_num > 2 && fd_num != dir_fd) {
+                    close(fd_num);
+                }
+            }
+            closedir(proc_fd_dir);
+        }
+
         if (!workDirStr.empty()) {
             chdir(workDirStr.c_str());
         }
@@ -75,11 +108,16 @@ Java_com_example_npuagent_sandbox_PtyNative_nativeCreateSubprocess(
             }
         }
 
-        // Execute shell
-        const char* args[] = {cmdStr.c_str(), "-l", nullptr};
-        execvp(cmdStr.c_str(), const_cast<char**>(args));
+        // Build argv: first element is cmd, then args from parameter
+        std::vector<const char*> argv;
+        argv.push_back(cmdStr.c_str());
+        for (auto& s : argStrings) argv.push_back(s.c_str());
+        argv.push_back(nullptr);
+
+        execvp(cmdStr.c_str(), const_cast<char**>(argv.data()));
 
         // If exec fails
+        LOGE("execvp failed for %s: %s", cmdStr.c_str(), strerror(errno));
         _exit(127);
     }
 
