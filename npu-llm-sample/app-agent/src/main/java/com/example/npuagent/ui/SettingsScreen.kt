@@ -18,7 +18,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +32,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -38,11 +42,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.npuagent.engine.AgentModelRegistry
 import com.example.npuagent.engine.ModelInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onStartAgent: (() -> Unit)? = null,
+    onStopAgent: (() -> Unit)? = null,
+    isAgentInitialized: StateFlow<Boolean> = MutableStateFlow(false),
+    downloadProgressState: StateFlow<Float?> = MutableStateFlow(null),
+    initErrorState: StateFlow<String?> = MutableStateFlow(null)
+) {
     val scrollState = rememberScrollState()
 
     Column(
@@ -107,7 +120,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         // n_batch: Preset chips
         SettingLabel("n_batch (배치 크기)")
         PresetChipRow(
-            options = listOf(128, 256, 512),
+            options = listOf(128, 256, 512, 1024),
             selected = viewModel.nBatch,
             onSelect = { viewModel.updateNBatch(it) },
             labelSuffix = ""
@@ -214,6 +227,53 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("설정 적용", style = MaterialTheme.typography.titleMedium)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // ═══════════════════════════════════════
+        // Agent Start / Stop Button
+        // ═══════════════════════════════════════
+        if (onStartAgent != null) {
+            val isInitialized by isAgentInitialized.collectAsState()
+            val downloadProgress by downloadProgressState.collectAsState()
+            val initError by initErrorState.collectAsState()
+
+            if (downloadProgress != null) {
+                LinearProgressIndicator(
+                    progress = { downloadProgress!! },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "모델 다운로드 중... ${((downloadProgress ?: 0f) * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
+            if (initError != null) {
+                Text(
+                    initError!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            Button(
+                onClick = {
+                    viewModel.saveSettings()
+                    if (!isInitialized) onStartAgent() else onStopAgent?.invoke()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = if (isInitialized)
+                    ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                else ButtonDefaults.buttonColors()
+            ) {
+                Text(
+                    if (isInitialized) "에이전트 중지" else "에이전트 시작",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(32.dp))

@@ -10,7 +10,9 @@ data class ModelInfo(
     val fileName: String,
     val license: String,
     val description: String,
-    val defaultModelConfig: ModelConfig
+    val defaultModelConfig: ModelConfig,
+    /** HTP sessions needed (1 per ~2GB of model weight). Set once before first load. */
+    val ndev: Int = 1
 )
 
 object AgentModelRegistry {
@@ -25,7 +27,8 @@ object AgentModelRegistry {
             fileName = "Qwen2.5-3B-Instruct-Q4_0.gguf",
             license = "Apache 2.0",
             description = "한국어 최우수, 속도/품질 균형 (기본값)",
-            defaultModelConfig = ModelConfig(nCtx = 1024, nBatch = 512)
+            defaultModelConfig = ModelConfig(nCtx = 4096, nBatch = 512),
+            ndev = 1  // 1.8GB → fits in 1 session (~2GB)
         ),
         ModelInfo(
             id = "phi-4-mini",
@@ -37,7 +40,8 @@ object AgentModelRegistry {
             fileName = "Phi-4-mini-instruct-Q4_K_M.gguf",
             license = "MIT",
             description = "추론/수학 최강, 영어 중심",
-            defaultModelConfig = ModelConfig(nCtx = 1024, nBatch = 512)
+            defaultModelConfig = ModelConfig(nCtx = 4096, nBatch = 512),
+            ndev = 2  // 2.3GB → needs 2 sessions
         ),
         ModelInfo(
             id = "yi-1.5-6b",
@@ -49,7 +53,8 @@ object AgentModelRegistry {
             fileName = "Yi-1.5-6B-Chat-Q4_K_M.gguf",
             license = "Apache 2.0",
             description = "최고 품질, 메모리 최적화 적용",
-            defaultModelConfig = ModelConfig(nCtx = 512, nBatch = 256)
+            defaultModelConfig = ModelConfig(nCtx = 4096, nBatch = 256),
+            ndev = 2  // 3.5GB → needs 2 sessions
         )
     )
 

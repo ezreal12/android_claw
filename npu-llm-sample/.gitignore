@@ -25,6 +25,10 @@
 /app/src/main/assets/ggml-hexagon/*.so
 /npu-llm-engine/src/main/assets/ggml-hexagon/*.so
 
+# Agent module build
+/app-agent/build/
+/app-agent/.cxx/
+
 # Engine module build
 /npu-llm-engine/build/
 /npu-llm-engine/.cxx/
@@ -43,6 +47,9 @@ build-hexagon-htp/
 
 # Gradle wrapper jar (binary, can be regenerated)
 /gradle/wrapper/gradle-wrapper.jar
+
+# Serena memories (external tool state)
+.serena/
 
 # OS files
 .DS_Store

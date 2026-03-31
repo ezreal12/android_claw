@@ -89,7 +89,14 @@ fun MainScreen(
                 TerminalScreen(ptySession = mainViewModel.ptySession)
             }
             composable(Screen.Settings.route) {
-                SettingsScreen(viewModel = settingsViewModel)
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    onStartAgent = { mainViewModel.initializeAgent(settingsViewModel) },
+                    onStopAgent = { mainViewModel.stopAgent() },
+                    isAgentInitialized = mainViewModel.isInitialized,
+                    downloadProgressState = mainViewModel.downloadProgress,
+                    initErrorState = mainViewModel.initError
+                )
             }
         }
     }

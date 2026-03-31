@@ -18,7 +18,11 @@ class LlmEngine {
 
     val isLoaded: Boolean get() = engine.isLoaded
 
-    suspend fun loadModel(context: Context, modelPath: String, config: ModelConfig): Boolean {
+    suspend fun loadModel(
+        context: Context,
+        modelPath: String,
+        config: ModelConfig
+    ): Boolean {
         Log.i(TAG, "Loading model: $modelPath")
         val npuConfig = NpuLlmConfig(
             modelPath = modelPath,

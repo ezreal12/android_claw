@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 data class ModelConfig(
     val nGpuLayers: Int = 99,
-    val nCtx: Int = 1024,
+    val nCtx: Int = 4096,
     val nThreads: Int = 4,
     val nBatch: Int = 512,
     val flashAttn: Boolean = true,

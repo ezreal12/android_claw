@@ -8,6 +8,7 @@ import com.example.npuagent.agent.AgentController
 import com.example.npuagent.engine.AgentModelRegistry
 import com.example.npuagent.engine.ModelDownloader
 import com.example.npuagent.sandbox.PtySession
+import com.example.npullmengine.NpuInitializer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -62,6 +63,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val modelPath = ModelDownloader.getModelFile(getApplication(), model).absolutePath
                 val modelConfig = settingsViewModel.buildModelConfig()
                 val generateConfig = settingsViewModel.buildGenerateConfig()
+
+                // Set HTP session count before first model load (read once by ggml-hexagon)
+                NpuInitializer.setSessionCount(model.ndev)
 
                 agentController.generateConfig = generateConfig
                 agentController.initialize(modelPath, modelConfig)
