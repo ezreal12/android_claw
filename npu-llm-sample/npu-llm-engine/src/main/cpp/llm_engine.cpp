@@ -155,15 +155,25 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     llama_sampler_chain_add(sampler_, llama_sampler_init_dist(seed));
 
     auto t0 = Clock::now();
-    if (llama_decode(ctx_, llama_batch_get_one(tokens.data(), (int)tokens.size())) != 0) {
-        LOGE("generate: prefill failed");
+    int batch_size = llama_n_batch(ctx_);
+    bool prefill_ok = true;
+    for (size_t i = 0; i < (size_t)n; i += batch_size) {
+        int chunk = std::min(batch_size, (int)((size_t)n - i));
+        if (llama_decode(ctx_, llama_batch_get_one(tokens.data() + i, chunk)) != 0) {
+            LOGE("generate: prefill chunk failed at offset %zu (chunk=%d, total=%d, batch=%d)", i, chunk, n, batch_size);
+            prefill_ok = false;
+            break;
+        }
+    }
+    if (!prefill_ok) {
         llama_sampler_free(sampler_); sampler_ = nullptr;
         generating_.store(false);
         return "";
     }
     float pfms = ms_between(t0, Clock::now());
     if (pfms > 0) perf_.prompt_tok_per_sec = (float)n / (pfms / 1000.f);
-    LOGI("generate: prefill %.1f ms (%.1f tok/s)", pfms, perf_.prompt_tok_per_sec);
+    LOGI("generate: prefill %.1f ms (%.1f tok/s, %d chunks of batch=%d)",
+         pfms, perf_.prompt_tok_per_sec, (n + batch_size - 1) / batch_size, batch_size);
 
     auto t1 = Clock::now();
     int gen = 0;
