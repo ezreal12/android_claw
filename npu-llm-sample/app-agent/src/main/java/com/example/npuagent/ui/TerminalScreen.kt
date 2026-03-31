@@ -23,7 +23,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,22 +50,21 @@ fun TerminalScreen(ptySession: PtySession?) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // Collect PTY output
+    // Collect PTY output — direct flow collection processes EVERY emission
+    // (collectAsState drops rapid emissions between recompositions)
     if (ptySession != null) {
-        val latestChunk by ptySession.outputFlow.collectAsState(initial = "")
-
-        LaunchedEffect(latestChunk) {
-            if (latestChunk.isNotEmpty()) {
-                // Split by newlines and add each line
-                val lines = latestChunk.split("\n")
-                for (line in lines) {
-                    if (line.isNotEmpty()) {
-                        outputLines.add(line)
+        LaunchedEffect(ptySession) {
+            ptySession.outputFlow.collect { chunk ->
+                if (chunk.isNotEmpty()) {
+                    chunk.split("\n").forEach { line ->
+                        if (line.isNotEmpty()) {
+                            outputLines.add(line)
+                        }
                     }
-                }
-                // Auto-scroll to bottom
-                if (outputLines.isNotEmpty()) {
-                    listState.animateScrollToItem(outputLines.size - 1)
+                    // Auto-scroll to bottom
+                    if (outputLines.isNotEmpty()) {
+                        listState.animateScrollToItem(outputLines.size - 1)
+                    }
                 }
             }
         }
