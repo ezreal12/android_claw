@@ -9,15 +9,20 @@ class ToolRouter(private val tools: List<Tool>) {
     private val toolMap = tools.associateBy { it.name }
 
     fun getToolDefinitions(): String = buildString {
-        appendLine("## 사용 가능한 도구")
-        appendLine("도구를 호출하려면 <tool_call>{\"name\":\"도구이름\",\"arguments\":{...}}</tool_call> 형식을 사용하세요.")
+        appendLine("# Tools")
+        appendLine("You may call one or more functions to assist with the user query.")
         appendLine()
-        tools.forEach { tool ->
-            appendLine("### ${tool.name}")
-            appendLine(tool.description)
-            appendLine("파라미터: ${tool.parametersSchema}")
-            appendLine()
+        appendLine("You are provided with function signatures within <tools></tools> XML tags:")
+        appendLine("<tools>")
+        for (tool in tools) {
+            appendLine("""{"type": "function", "function": {"name": "${tool.name}", "description": "${tool.description}", "parameters": ${tool.parametersSchema}}}""")
         }
+        appendLine("</tools>")
+        appendLine()
+        appendLine("For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:")
+        appendLine("<tool_call>")
+        appendLine("""{"name": <function-name>, "arguments": <args-json-object>}""")
+        appendLine("</tool_call>")
     }
 
     suspend fun execute(toolCall: ToolCall): ToolResult {

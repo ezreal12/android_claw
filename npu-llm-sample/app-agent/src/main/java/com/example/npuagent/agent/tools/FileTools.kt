@@ -11,7 +11,7 @@ class FileReadTool(private val baseDir: File) : Tool {
 
     override val name = "file_read"
     override val description = "파일 내용을 읽습니다."
-    override val parametersSchema = """{"path":{"type":"string","description":"읽을 파일 경로"}}"""
+    override val parametersSchema = """{"type": "object", "properties": {"path": {"type": "string", "description": "읽을 파일 경로"}}, "required": ["path"]}"""
 
     override suspend fun execute(args: JSONObject): ToolResult {
         val path = args.optString("path", "")
@@ -34,7 +34,7 @@ class FileWriteTool(private val baseDir: File) : Tool {
 
     override val name = "file_write"
     override val description = "파일에 내용을 작성합니다."
-    override val parametersSchema = """{"path":{"type":"string","description":"파일 경로"},"content":{"type":"string","description":"작성할 내용"}}"""
+    override val parametersSchema = """{"type": "object", "properties": {"path": {"type": "string", "description": "파일 경로"}, "content": {"type": "string", "description": "작성할 내용"}}, "required": ["path", "content"]}"""
 
     override suspend fun execute(args: JSONObject): ToolResult {
         val path = args.optString("path", "")

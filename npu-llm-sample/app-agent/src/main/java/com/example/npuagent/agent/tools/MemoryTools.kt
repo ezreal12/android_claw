@@ -11,7 +11,7 @@ class MemoryReadTool(private val memory: MemoryManager) : Tool {
 
     override val name = "memory_read"
     override val description = "현재 메모리(정체성, 사용자 프로필, 할 일 목록)를 읽습니다."
-    override val parametersSchema = """{"section":{"type":"string","description":"읽을 섹션: identity, user_profile, task_queue, recent_episodes"}}"""
+    override val parametersSchema = """{"type": "object", "properties": {"section": {"type": "string", "description": "읽을 섹션: identity, user_profile, task_queue, recent_episodes"}}, "required": ["section"]}"""
 
     override suspend fun execute(args: JSONObject): ToolResult {
         val section = args.optString("section", "")
@@ -53,7 +53,7 @@ class MemoryUpdateTool(private val memory: MemoryManager) : Tool {
 
     override val name = "memory_update"
     override val description = "메모리를 업데이트합니다 (정체성 또는 사용자 프로필)."
-    override val parametersSchema = """{"section":{"type":"string","description":"업데이트할 섹션: identity, user_profile"},"content":{"type":"string","description":"새 내용"}}"""
+    override val parametersSchema = """{"type": "object", "properties": {"section": {"type": "string", "description": "업데이트할 섹션: identity, user_profile"}, "content": {"type": "string", "description": "새 내용"}}, "required": ["section", "content"]}"""
 
     override suspend fun execute(args: JSONObject): ToolResult {
         val section = args.optString("section", "")

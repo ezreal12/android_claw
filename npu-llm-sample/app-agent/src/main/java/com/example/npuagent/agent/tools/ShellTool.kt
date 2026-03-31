@@ -11,7 +11,7 @@ class ShellTool(private val sandbox: SandboxManager) : Tool {
 
     override val name = "shell"
     override val description = "리눅스 셸에서 명령을 실행합니다. sudo 사용 가능."
-    override val parametersSchema = """{"command":{"type":"string","description":"실행할 셸 명령"}}"""
+    override val parametersSchema = """{"type": "object", "properties": {"command": {"type": "string", "description": "실행할 셸 명령"}}, "required": ["command"]}"""
 
     override suspend fun execute(args: JSONObject): ToolResult {
         val command = args.optString("command", "")

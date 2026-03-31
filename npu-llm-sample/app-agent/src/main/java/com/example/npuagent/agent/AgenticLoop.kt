@@ -154,12 +154,37 @@ class AgenticLoop(
     }
 
     private fun buildPrompt(systemPrompt: String, history: List<Pair<String, String>>): String = buildString {
+        // ChatML format for Qwen 2.5
+        appendLine("<|im_start|>system")
         appendLine(systemPrompt)
-        appendLine()
+        appendLine("<|im_end|>")
         history.forEach { (role, content) ->
-            appendLine("[$role]")
-            appendLine(content)
-            appendLine()
+            when (role) {
+                "system" -> {
+                    appendLine("<|im_start|>system")
+                    appendLine(content)
+                    appendLine("<|im_end|>")
+                }
+                "user" -> {
+                    appendLine("<|im_start|>user")
+                    appendLine(content)
+                    appendLine("<|im_end|>")
+                }
+                "assistant" -> {
+                    appendLine("<|im_start|>assistant")
+                    appendLine(content)
+                    appendLine("<|im_end|>")
+                }
+                "tool" -> {
+                    appendLine("<|im_start|>user")
+                    appendLine("<tool_response>")
+                    appendLine(content)
+                    appendLine("</tool_response>")
+                    appendLine("<|im_end|>")
+                }
+            }
         }
+        // Open assistant turn for model to generate into
+        append("<|im_start|>assistant")
     }
 }
