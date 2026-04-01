@@ -43,11 +43,20 @@ class LlmEngine {
         }
     }
 
+    /**
+     * Update the underlying engine's sampling parameters to match a GenerateConfig preset.
+     * Call this before generate() to switch between CHAT and TOOL_CALLING modes.
+     */
+    fun updateSamplingParams(config: GenerateConfig) {
+        engine.updateSamplingParams(config.topK, config.topP, config.temperature, config.seed)
+    }
+
     suspend fun generate(prompt: String, config: GenerateConfig = GenerateConfig()): String {
-        Log.d(TAG, "Generate: maxTokens=${config.maxTokens}")
+        Log.d(TAG, "Generate: maxTokens=${config.maxTokens}, temp=${config.temperature}, topK=${config.topK}")
         if (!isLoaded) return "[오류: 모델 미로딩]"
         return try {
-            // Update engine's internal config for this generation
+            // Update engine's sampling params to match this config before generating
+            updateSamplingParams(config)
             val result = engine.generate(prompt, config.maxTokens)
             Log.d(TAG, "Generated ${result.length} chars")
             result

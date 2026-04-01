@@ -127,6 +127,10 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     if (!model_ || !ctx_) { LOGE("generate: not ready"); return ""; }
     if (generating_.load()) { LOGE("generate: busy"); return ""; }
 
+    // Clear KV cache from previous generation.
+    // Our app reconstructs the full prompt each turn, so old cache is invalid.
+    llama_memory_clear(llama_get_memory(ctx_), true);
+
     generating_.store(true);
     stop_flag_.store(false);
     std::string result;

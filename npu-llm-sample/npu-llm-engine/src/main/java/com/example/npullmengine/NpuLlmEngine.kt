@@ -124,6 +124,14 @@ class NpuLlmEngine {
             result.replace('\u0000', ' ')
         }
 
+    /**
+     * Update sampling parameters at runtime without reloading the model.
+     * Used to switch between CHAT and TOOL_CALLING presets per-generation.
+     */
+    fun updateSamplingParams(topK: Int, topP: Float, temperature: Float, seed: Int) {
+        config = config?.copy(topK = topK, topP = topP, temperature = temperature, seed = seed)
+    }
+
     /** Request the engine to stop ongoing generation. */
     fun stop() {
         if (enginePtr != 0L) nativeStop(enginePtr)
