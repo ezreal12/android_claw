@@ -2,11 +2,12 @@
 #include <string>
 #include <sys/stat.h>
 #include <android/log.h>
+#include "native_file_log.h"
 #include "llm_engine.h"
 
 #define TAG "NpuLlmEngine"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+#define LOGI(...) do { __android_log_print(ANDROID_LOG_INFO,  TAG, __VA_ARGS__); npu_log::fileLog("I", TAG, __VA_ARGS__); } while(0)
+#define LOGE(...) do { __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__); npu_log::fileLog("E", TAG, __VA_ARGS__); } while(0)
 
 // ── Helpers ──────────────────────────────────────────────
 
@@ -145,6 +146,13 @@ static EngineConfig parseConfig(const std::string& json) {
 // ── JNI exports ──────────────────────────────────────────
 
 extern "C" {
+
+JNIEXPORT void JNICALL
+Java_com_example_npullmengine_NpuLlmEngine_nativeSetLogPath(
+        JNIEnv* env, jclass, jstring path) {
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (p) { npu_log::setPath(p); env->ReleaseStringUTFChars(path, p); }
+}
 
 JNIEXPORT jlong JNICALL
 Java_com_example_npullmengine_NpuLlmEngine_nativeInit(

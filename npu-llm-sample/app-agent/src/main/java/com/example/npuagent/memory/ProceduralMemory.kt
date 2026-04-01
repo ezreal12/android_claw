@@ -1,6 +1,6 @@
 package com.example.npuagent.memory
 
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

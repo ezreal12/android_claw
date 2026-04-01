@@ -3,7 +3,7 @@ package com.example.npullmengine
 import android.content.Context
 import android.os.Build
 import android.system.Os
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import java.io.File
 
 /**

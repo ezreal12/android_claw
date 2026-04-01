@@ -1,7 +1,7 @@
 package com.example.npuagent.ui
 
 import android.app.Application
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.npuagent.agent.AgentController

@@ -1,6 +1,6 @@
 package com.example.npuagent.agent
 
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import org.json.JSONObject
 
 class ToolRouter(private val tools: List<Tool>) {

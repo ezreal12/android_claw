@@ -1,7 +1,7 @@
 package com.example.npuagent.sandbox
 
 import android.content.Context
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
 

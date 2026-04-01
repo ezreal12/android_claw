@@ -1,7 +1,7 @@
 package com.example.npullmengine
 
 import android.content.Context
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -40,6 +40,9 @@ class NpuLlmEngine {
     companion object {
         private const val TAG = "NpuLlmEngine"
 
+        @JvmStatic
+        private external fun nativeSetLogPath(path: String)
+
         @Volatile
         private var npuInitialized = false
 
@@ -64,6 +67,7 @@ class NpuLlmEngine {
             }
 
             System.loadLibrary("npullmengine")
+            Log.getLogFilePath()?.let { nativeSetLogPath(it) }
             npuInitialized = true
         }
     }

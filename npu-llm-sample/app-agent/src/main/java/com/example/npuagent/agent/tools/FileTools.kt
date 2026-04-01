@@ -1,6 +1,6 @@
 package com.example.npuagent.agent.tools
 
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import com.example.npuagent.agent.Tool
 import com.example.npuagent.agent.ToolResult
 import org.json.JSONObject

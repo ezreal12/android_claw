@@ -11,10 +11,37 @@
 #include <cerrno>
 #include <cstdlib>
 #include <android/log.h>
+#include <ctime>
+#include <mutex>
 
 #define TAG "PtyJni"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+
+static char s_ptyLogPath[512] = {};
+static std::mutex s_ptyLogMtx;
+
+static void ptyFileLog(const char* lvl, const char* tag, const char* fmt, ...) {
+    if (s_ptyLogPath[0] == '\0') return;
+    std::lock_guard<std::mutex> lk(s_ptyLogMtx);
+    FILE* f = std::fopen(s_ptyLogPath, "a");
+    if (!f) return;
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    struct tm tm;
+    localtime_r(&ts.tv_sec, &tm);
+    std::fprintf(f, "%04d-%02d-%02d %02d:%02d:%02d.%03ld %s/%s: ",
+                 tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                 tm.tm_hour, tm.tm_min, tm.tm_sec,
+                 ts.tv_nsec / 1000000, lvl, tag);
+    va_list a;
+    va_start(a, fmt);
+    std::vfprintf(f, fmt, a);
+    va_end(a);
+    std::fprintf(f, "\n");
+    std::fclose(f);
+}
+
+#define LOGI(...) do { __android_log_print(ANDROID_LOG_INFO,  TAG, __VA_ARGS__); ptyFileLog("I", TAG, __VA_ARGS__); } while(0)
+#define LOGE(...) do { __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__); ptyFileLog("E", TAG, __VA_ARGS__); } while(0)
 
 static std::string jstringToStdString(JNIEnv* env, jstring jstr) {
     if (!jstr) return "";
@@ -26,6 +53,17 @@ static std::string jstringToStdString(JNIEnv* env, jstring jstr) {
 }
 
 extern "C" {
+
+JNIEXPORT void JNICALL
+Java_com_example_npuagent_sandbox_PtyNative_nativeSetLogPath(
+        JNIEnv* env, jobject, jstring path) {
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (p) {
+        strncpy(s_ptyLogPath, p, sizeof(s_ptyLogPath) - 1);
+        s_ptyLogPath[sizeof(s_ptyLogPath) - 1] = '\0';
+        env->ReleaseStringUTFChars(path, p);
+    }
+}
 
 JNIEXPORT jint JNICALL
 Java_com_example_npuagent_sandbox_PtyNative_nativeCreateSubprocess(

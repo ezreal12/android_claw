@@ -1,7 +1,7 @@
 package com.example.npuagent.engine
 
 import android.content.Context
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import com.example.npullmengine.NpuLlmConfig
 import com.example.npullmengine.NpuLlmEngine
 

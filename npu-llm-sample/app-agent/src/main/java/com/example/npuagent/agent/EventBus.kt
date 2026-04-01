@@ -1,6 +1,6 @@
 package com.example.npuagent.agent
 
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 

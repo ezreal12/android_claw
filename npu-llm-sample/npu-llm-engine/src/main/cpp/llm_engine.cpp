@@ -6,12 +6,13 @@
 #include <chrono>
 #include <cstring>
 #include <sys/stat.h>
+#include "native_file_log.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
 #define TAG "NpuLlmEngine"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+#define LOGI(...) do { __android_log_print(ANDROID_LOG_INFO,  TAG, __VA_ARGS__); npu_log::fileLog("I", TAG, __VA_ARGS__); } while(0)
+#define LOGE(...) do { __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__); npu_log::fileLog("E", TAG, __VA_ARGS__); } while(0)
 
 static void ggml_log_to_logcat(enum lm_ggml_log_level level, const char* text, void*) {
     if (!text || text[0] == '\0') return;
