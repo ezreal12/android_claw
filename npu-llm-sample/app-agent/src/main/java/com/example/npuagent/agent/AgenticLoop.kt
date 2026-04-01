@@ -18,6 +18,7 @@ class AgenticLoop(
         const val MAX_TURNS = 5
         const val MAX_TOOL_CALLS = 10
         const val TOTAL_TIMEOUT_MS = 120_000L
+        private const val MAX_TOOL_OUTPUT_CHARS = 2000
     }
 
     data class LoopResult(
@@ -100,9 +101,19 @@ class AgenticLoop(
                 val result = toolRouter.execute(toolCall)
                 memory.onToolResult(toolCall.name, result.output)
 
+                // Truncate large tool output to stay within token budget
+                val truncatedOutput = if (result.output.length > MAX_TOOL_OUTPUT_CHARS) {
+                    val keep = MAX_TOOL_OUTPUT_CHARS / 2
+                    result.output.take(keep) +
+                        "\n...[${result.output.length - MAX_TOOL_OUTPUT_CHARS} chars truncated]...\n" +
+                        result.output.takeLast(keep)
+                } else {
+                    result.output
+                }
+
                 // Add to conversation for next turn
                 conversationHistory.add("assistant" to llmOutput)
-                conversationHistory.add("tool" to "[도구 결과: ${toolCall.name}]\n${result.output}")
+                conversationHistory.add("tool" to "[도구 결과: ${toolCall.name}]\n$truncatedOutput")
 
                 Log.i(TAG, "Turn $turns: tool result success=${result.success} (${result.output.length} chars)")
             } else {
@@ -153,12 +164,20 @@ class AgenticLoop(
         appendLine("행동이 필요 없으면 NO_ACTION을 출력하세요.")
     }
 
-    private fun buildPrompt(systemPrompt: String, history: List<Pair<String, String>>): String = buildString {
-        // ChatML format for Qwen 2.5
-        appendLine("<|im_start|>system")
-        appendLine(systemPrompt)
-        appendLine("<|im_end|>")
-        history.forEach { (role, content) ->
+    private fun buildPrompt(systemPrompt: String, history: List<Pair<String, String>>): String {
+        val MAX_PROMPT_CHARS = 9000  // ~3000 tokens (chars/3 approximation for n_ctx=4096)
+
+        // Always include system prompt block
+        val systemBlock = buildString {
+            appendLine("<|im_start|>system")
+            appendLine(systemPrompt)
+            appendLine("<|im_end|>")
+        }
+
+        val assistantSuffix = "<|im_start|>assistant"
+
+        // Format a single history entry as a ChatML block
+        fun formatBlock(role: String, content: String): String = buildString {
             when (role) {
                 "system" -> {
                     appendLine("<|im_start|>system")
@@ -184,7 +203,27 @@ class AgenticLoop(
                 }
             }
         }
-        // Open assistant turn for model to generate into
-        append("<|im_start|>assistant")
+
+        // Build history from newest to oldest, stop when budget exceeded
+        val historyBlocks = mutableListOf<String>()
+        var totalChars = systemBlock.length + assistantSuffix.length
+
+        for (i in history.indices.reversed()) {
+            val (role, content) = history[i]
+            val block = formatBlock(role, content)
+            if (totalChars + block.length > MAX_PROMPT_CHARS && historyBlocks.isNotEmpty()) {
+                Log.w(TAG, "buildPrompt: sliding window trimmed ${i + 1} oldest entries")
+                break  // Budget exceeded, stop adding older history
+            }
+            historyBlocks.add(0, block)  // prepend to maintain chronological order
+            totalChars += block.length
+        }
+
+        return buildString {
+            append(systemBlock)
+            historyBlocks.forEach { append(it) }
+            // Open assistant turn for model to generate into
+            append(assistantSuffix)
+        }
     }
 }
