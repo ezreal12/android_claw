@@ -53,6 +53,14 @@ android {
         compose = true
     }
 
+    packaging {
+        jniLibs {
+            // Extract native libs from APK so proot can find libtalloc.so
+            // in the app's nativeLibraryDir (linker-searchable path)
+            useLegacyPackaging = true
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")

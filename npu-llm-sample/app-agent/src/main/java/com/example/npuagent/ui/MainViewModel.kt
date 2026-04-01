@@ -8,6 +8,7 @@ import com.example.npuagent.agent.AgentController
 import com.example.npuagent.engine.AgentModelRegistry
 import com.example.npuagent.engine.ModelDownloader
 import com.example.npuagent.sandbox.PtySession
+import com.example.npuagent.sandbox.RootfsInstaller
 import com.example.npullmengine.NpuInitializer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         return@launch
                     }
                     Log.i(TAG, "Download completed: ${model.displayName}")
+                }
+
+                // Check and install rootfs if needed
+                if (!RootfsInstaller.isInstalled(getApplication())) {
+                    Log.i(TAG, "Rootfs not installed, starting installation...")
+                    _downloadProgress.value = 0f
+                    val rootfsResult = RootfsInstaller.install(
+                        context = getApplication(),
+                        onProgress = { progress -> _downloadProgress.value = progress }
+                    )
+                    _downloadProgress.value = null
+                    if (rootfsResult.isFailure) {
+                        Log.w(TAG, "Rootfs installation failed, continuing with Android shell fallback",
+                              rootfsResult.exceptionOrNull())
+                        // Don't return — fallback to /system/bin/sh is acceptable
+                    } else {
+                        Log.i(TAG, "Rootfs installed successfully")
+                    }
                 }
 
                 Log.i(TAG, "Loading model...")
