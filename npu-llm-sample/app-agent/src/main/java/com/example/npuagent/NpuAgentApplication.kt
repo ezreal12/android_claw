@@ -6,7 +6,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.util.Log
+import com.example.npullmengine.AppLogger as Log
+import com.example.npullmengine.AppLogger
+import com.example.npullmengine.NpuInitializer
 
 class NpuAgentApplication : Application() {
     companion object {
@@ -16,31 +18,31 @@ class NpuAgentApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        // NPU 초기화 시도
-        try {
-            initializeNpu()
-        } catch (e: Exception) {
-            Log.w(TAG, "NPU 초기화 실패 (CPU 모드로 동작 가능): ${e.message}")
-        }
+        // 앱 로그 파일 초기화
+        AppLogger.init(this)
+
+        // NPU 사전 초기화 (HTP 라이브러리 추출 + 환경변수 설정)
+        initializeNpu()
 
         // 배터리 최적화 면제 요청
         requestBatteryOptimizationExemption()
     }
 
+    /**
+     * NPU 백엔드 사전 초기화.
+     * 이 앱은 NPU 전용이며 CPU/GPU 폴백을 지원하지 않는다.
+     * Hexagon NPU가 지원되지 않으면 에이전트 시작 시 실패한다.
+     */
     private fun initializeNpu() {
-        // NpuInitializer가 있으면 초기화
-        try {
-            val clazz = Class.forName("com.example.npullmengine.NpuInitializer")
-            val isSupported = clazz.getMethod("isHexagonSupported").invoke(null) as Boolean
-            if (isSupported) {
-                val initMethod = clazz.getMethod("initialize", android.content.Context::class.java)
-                initMethod.invoke(null, this)
-                Log.i(TAG, "NPU initialized successfully")
-            } else {
-                Log.w(TAG, "Hexagon NPU not supported on this device")
-            }
-        } catch (e: ClassNotFoundException) {
-            Log.w(TAG, "NpuInitializer not found, NPU features disabled")
+        if (!NpuInitializer.isHexagonSupported()) {
+            Log.e(TAG, "이 기기는 Hexagon NPU를 지원하지 않습니다. 에이전트 시작 불가.")
+            return
+        }
+
+        if (NpuInitializer.initialize(this)) {
+            Log.i(TAG, "NPU 사전 초기화 완료")
+        } else {
+            Log.e(TAG, "NPU HTP 라이브러리 추출 실패. 에이전트 시작 시 재시도합니다.")
         }
     }
 
