@@ -349,17 +349,24 @@ using-superpowers
 
 ### 4. 개발 프로세스
 - 순차적 단계별 개발
-- 각 단계 도구는 웹 검색 필수 → **반드시 아래 "6. 웹 검색 규칙" 준수**
+- 각 단계 도구는 웹 검색 필수 → **반드시 아래 "7. 웹 검색 규칙" 준수**
 - 가장 중요한 작업부터 시작
 - 테스트 완료 후 사용자 승인 대기
 
 ### 5. 로깅 및 에러 처리
 - 상세한 로그 작성 (에러 발생 시 즉시 추적 가능)
-- 에러 발생 시 웹 검색으로 정보 수집 → **반드시 아래 "6. 웹 검색 규칙" 준수**
+- 에러 발생 시 웹 검색으로 정보 수집 → **반드시 아래 "7. 웹 검색 규칙" 준수**
 - 하드코딩된 예외 처리 금지
 - 에러 메시지 정상 출력이 표준
 
-### 6. 웹 검색 규칙 (Tavily MCP 전용)
+### 6. ADB 로그 파일 확인
+앱은 자체 로그 파일(`npu-agent.log`)을 사용합니다. logcat 대신 아래 명령어로 확인:
+- **로그 확인**: `adb shell run-as com.example.npuagent cat files/npu-agent.log`
+- **로그 초기화**: `adb shell run-as com.example.npuagent truncate -s 0 files/npu-agent.log`
+- **최근 N줄 확인**: `adb shell run-as com.example.npuagent cat files/npu-agent.log | tail -20`
+- **특정 키워드 검색**: `adb shell run-as com.example.npuagent cat files/npu-agent.log | grep "tool_call"`
+
+### 7. 웹 검색 규칙 (Tavily MCP 전용)
 
 #### 🔴 핵심 원칙: "Memory first, Tavily second, Always backup"
 
