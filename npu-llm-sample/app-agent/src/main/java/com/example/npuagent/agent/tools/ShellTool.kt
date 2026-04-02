@@ -26,14 +26,43 @@ class ShellTool(private val sandbox: SandboxManager) : Tool {
 
         val startTime = System.currentTimeMillis()
         return try {
-            val output = session.executeCommand(command, timeoutMs = 30000)
+            val rawOutput = session.executeCommand(command, timeoutMs = 30000)
             val duration = System.currentTimeMillis() - startTime
-            Log.i(TAG, "Command completed in ${duration}ms, output=${output.length} chars")
-            ToolResult(true, output.take(4000))  // 출력 길이 제한
+            Log.i(TAG, "Command completed in ${duration}ms, rawOutput=${rawOutput.length} chars")
+
+            val filtered = filterShellOutput(rawOutput)
+            if (filtered.length != rawOutput.length) {
+                val removed = rawOutput.length - filtered.length
+                val noiseLines = rawOutput.lines().filter { isNoiseLine(it) }
+                Log.i(TAG, "Noise filtered: removed $removed chars (${noiseLines.size} lines)")
+                for (line in noiseLines.take(3)) {
+                    Log.d(TAG, "  noise: ${line.take(100)}")
+                }
+            }
+            Log.d(TAG, "Clean output (${filtered.length} chars): ${filtered.take(200)}")
+
+            ToolResult(true, filtered.take(4000))
         } catch (e: Exception) {
             val duration = System.currentTimeMillis() - startTime
             Log.e(TAG, "Command failed after ${duration}ms: ${e.message}", e)
             ToolResult(false, "명령 실행 실패: ${e.message}")
         }
+    }
+
+    private fun filterShellOutput(output: String): String {
+        return output.lines()
+            .filterNot { isNoiseLine(it) }
+            .joinToString("\n")
+            .trim()
+    }
+
+    private fun isNoiseLine(line: String): Boolean {
+        val t = line.trim()
+        return t.startsWith("groups: cannot find name for group ID") ||
+               (t.startsWith("groups:") && t.contains("cannot find")) ||
+               t == "groups" ||
+               t.startsWith("WARNING:") && t.contains("proot") ||
+               t.startsWith("proot warning:") ||
+               t.startsWith("proot info:")
     }
 }
