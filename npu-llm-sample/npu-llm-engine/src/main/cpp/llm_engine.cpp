@@ -124,6 +124,7 @@ bool LlmEngine::createContext(const EngineConfig& config) {
 
 std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
                                  int top_k, float top_p, float temperature, int seed,
+                                 const std::string& grammar,
                                  std::function<bool(const std::string&)> cb) {
     if (!model_ || !ctx_) { LOGE("generate: not ready"); return ""; }
     if (generating_.load()) { LOGE("generate: busy"); return ""; }
@@ -148,12 +149,16 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     tokens.resize(n);
     perf_.n_prompt_tokens = n;
 
-    LOGI("generate: prompt_tok=%d max=%d top_k=%d top_p=%.2f temp=%.2f",
-         n, max_tokens, top_k, top_p, temperature);
+    LOGI("generate: prompt_tok=%d max=%d top_k=%d top_p=%.2f temp=%.2f grammar=%s",
+         n, max_tokens, top_k, top_p, temperature, grammar.empty() ? "none" : "active");
 
     if (sampler_) { llama_sampler_free(sampler_); sampler_ = nullptr; }
     auto sp = llama_sampler_chain_default_params();
     sampler_ = llama_sampler_chain_init(sp);
+    if (!grammar.empty()) {
+        auto* gs = llama_sampler_init_grammar(vocab, grammar.c_str(), "root");
+        if (gs) llama_sampler_chain_add(sampler_, gs);
+    }
     llama_sampler_chain_add(sampler_, llama_sampler_init_top_k(top_k));
     llama_sampler_chain_add(sampler_, llama_sampler_init_top_p(top_p, 1));
     llama_sampler_chain_add(sampler_, llama_sampler_init_temp(temperature));

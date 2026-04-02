@@ -51,13 +51,13 @@ class LlmEngine {
         engine.updateSamplingParams(config.topK, config.topP, config.temperature, config.seed)
     }
 
-    suspend fun generate(prompt: String, config: GenerateConfig = GenerateConfig()): String {
-        Log.d(TAG, "Generate: maxTokens=${config.maxTokens}, temp=${config.temperature}, topK=${config.topK}")
+    suspend fun generate(prompt: String, config: GenerateConfig = GenerateConfig(), grammar: String = ""): String {
+        Log.d(TAG, "Generate: maxTokens=${config.maxTokens}, temp=${config.temperature}, topK=${config.topK}, grammar=${if (grammar.isEmpty()) "none" else "active"}")
         if (!isLoaded) return "[오류: 모델 미로딩]"
         return try {
             // Update engine's sampling params to match this config before generating
             updateSamplingParams(config)
-            val result = engine.generate(prompt, config.maxTokens)
+            val result = engine.generate(prompt, config.maxTokens, grammar)
             Log.d(TAG, "Generated ${result.length} chars")
             result
         } catch (e: Exception) {

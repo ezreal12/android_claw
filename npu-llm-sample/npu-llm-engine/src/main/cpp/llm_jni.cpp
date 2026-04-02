@@ -180,15 +180,17 @@ Java_com_example_npullmengine_NpuLlmEngine_nativeInit(
 JNIEXPORT jstring JNICALL
 Java_com_example_npullmengine_NpuLlmEngine_nativeGenerate(
         JNIEnv* env, jobject, jlong ptr, jstring prompt,
-        jint maxTokens, jint topK, jfloat topP, jfloat temperature, jint seed) {
+        jint maxTokens, jint topK, jfloat topP, jfloat temperature, jint seed,
+        jstring grammar) {
 
     if (ptr == 0) return env->NewStringUTF("");
     auto* engine = reinterpret_cast<LlmEngine*>(ptr);
     std::string p = jstringToString(env, prompt);
+    std::string g = jstringToString(env, grammar);
 
     std::string result;
     try {
-        result = engine->generate(p, (int)maxTokens, (int)topK, topP, temperature, (int)seed);
+        result = engine->generate(p, (int)maxTokens, (int)topK, topP, temperature, (int)seed, g);
     } catch (const std::exception& e) {
         LOGE("nativeGenerate: %s", e.what());
         return env->NewStringUTF("[error]");

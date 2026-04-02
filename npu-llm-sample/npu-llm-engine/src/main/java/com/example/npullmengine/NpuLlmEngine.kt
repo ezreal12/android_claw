@@ -31,7 +31,8 @@ class NpuLlmEngine {
     private external fun nativeInit(configJson: String): Long
     private external fun nativeGenerate(
         enginePtr: Long, prompt: String, maxTokens: Int,
-        topK: Int, topP: Float, temperature: Float, seed: Int
+        topK: Int, topP: Float, temperature: Float, seed: Int,
+        grammar: String
     ): String
     private external fun nativeStop(enginePtr: Long)
     private external fun nativeRelease(enginePtr: Long)
@@ -115,7 +116,7 @@ class NpuLlmEngine {
      * @param maxTokens Override max tokens (0 = use config default).
      * @return Generated text.
      */
-    suspend fun generate(prompt: String, maxTokens: Int = 0): String =
+    suspend fun generate(prompt: String, maxTokens: Int = 0, grammar: String = ""): String =
         withContext(Dispatchers.IO) {
             if (enginePtr == 0L) error("Engine not initialized. Call init() first.")
             val cfg = config ?: error("Config not set")
@@ -123,7 +124,8 @@ class NpuLlmEngine {
 
             val result = nativeGenerate(
                 enginePtr, prompt, tokens,
-                cfg.topK, cfg.topP, cfg.temperature, cfg.seed
+                cfg.topK, cfg.topP, cfg.temperature, cfg.seed,
+                grammar
             )
             result.replace('\u0000', ' ')
         }
