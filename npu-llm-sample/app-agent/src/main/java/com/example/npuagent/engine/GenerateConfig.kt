@@ -26,6 +26,14 @@ data class GenerateConfig(
             topP = 0.9f,
             seed = 42
         )
+        /** 에이전틱 루프 전용 (도구 호출 + 텍스트 응답 겸용) */
+        val AGENT = GenerateConfig(
+            maxTokens = 1024,
+            temperature = 0.1f,
+            topK = 10,
+            topP = 0.9f,
+            seed = 42
+        )
         /** 자유 대화용 */
         val CHAT = GenerateConfig(
             maxTokens = 1024,

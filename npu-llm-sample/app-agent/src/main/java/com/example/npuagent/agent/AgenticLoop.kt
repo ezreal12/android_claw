@@ -10,15 +10,46 @@ class AgenticLoop(
     private val engine: LlmEngine,
     private val toolRouter: ToolRouter,
     private val memory: MemoryManager,
-    private val chatConfig: GenerateConfig = GenerateConfig.CHAT,
-    private val toolConfig: GenerateConfig = GenerateConfig.TOOL_CALLING
+    private val agentConfig: GenerateConfig = GenerateConfig.AGENT,
+    private val timeoutMs: Long = 300_000L,
+    private val onStatus: ((String) -> Unit)? = null
 ) {
     companion object {
         private const val TAG = "AgenticLoop"
         const val MAX_TURNS = 5
         const val MAX_TOOL_CALLS = 10
-        const val TOTAL_TIMEOUT_MS = 120_000L
         private const val MAX_TOOL_OUTPUT_CHARS = 2000
+
+        // JSON 공통 규칙
+        private const val JSON_RULES = """
+arguments   ::= "{" ws members ws "}"
+members     ::= pair ( "," ws pair )*
+pair        ::= ws "\"" chars "\"" ws ":" ws value
+value       ::= string | number | "true" | "false" | "null" | object | array
+string      ::= "\"" chars "\""
+chars       ::= char*
+char        ::= [^"\\] | "\\" escape
+escape      ::= ["\\nrt/]
+number      ::= "-"? [0-9]+ ( "." [0-9]+ )?
+object      ::= "{" ws ( members )? ws "}"
+array       ::= "[" ws ( value ( "," ws value )* )? ws "]"
+ws          ::= [ \t\n]*
+"""
+
+        /** Phase 1: 액션 도구만 허용 (notify_user 제외) + NO_ACTION */
+        private const val ACTION_GRAMMAR = """
+root        ::= tool-call | no-action
+tool-call   ::= "<tool_call>\n" tool-json "\n</tool_call>"
+no-action   ::= "NO_ACTION"
+tool-json   ::= "{\"name\": \"" action-name "\", \"arguments\": " arguments "}"
+action-name ::= "shell" | "file_read" | "file_write" | "memory_read" | "memory_update" | "task_add" | "task_complete"
+""" + JSON_RULES
+
+        /** Phase 2: 결과 보고만 허용 (notify_user 강제) */
+        private const val REPORT_GRAMMAR = """
+root        ::= "<tool_call>\n" tool-json "\n</tool_call>"
+tool-json   ::= "{\"name\": \"notify_user\", \"arguments\": " arguments "}"
+""" + JSON_RULES
     }
 
     data class LoopResult(
@@ -30,8 +61,10 @@ class AgenticLoop(
     suspend fun run(
         userMessage: String? = null,
         isHeartbeat: Boolean = false
-    ): LoopResult = try { withTimeout(TOTAL_TIMEOUT_MS) {
+    ): LoopResult = try { withTimeout(timeoutMs) {
+        val loopStartTime = System.currentTimeMillis()
         Log.i(TAG, "run() userMessage=${userMessage?.take(50)}, isHeartbeat=$isHeartbeat")
+        Log.i(TAG, "Loop started: timeout=${timeoutMs}ms, maxTurns=$MAX_TURNS, maxTools=$MAX_TOOL_CALLS")
         val systemPrompt = buildSystemPrompt(isHeartbeat)
         val conversationHistory = mutableListOf<Pair<String, String>>()  // role, content
 
@@ -60,15 +93,29 @@ class AgenticLoop(
             // Build full prompt
             val fullPrompt = buildPrompt(systemPrompt, conversationHistory)
 
-            // Choose config based on whether we expect tool calls
-            val config = if (turns == 1 && !isHeartbeat) chatConfig else toolConfig
+            // Select grammar: ACTION phase (before tool result) or REPORT phase (after tool result)
+            val grammar = if (totalToolCalls == 0) ACTION_GRAMMAR.trim() else REPORT_GRAMMAR.trim()
+            val phase = if (totalToolCalls == 0) "ACTION" else "REPORT"
 
-            // Call LLM
-            Log.i(TAG, "Turn $turns: calling LLM (${fullPrompt.length} chars)")
-            val llmOutput = engine.generate(fullPrompt, config)
-            Log.i(TAG, "Turn $turns: LLM output (${llmOutput.length} chars)")
+            val statusMsg = if (totalToolCalls == 0)
+                "🤔 Turn $turns: 도구 선택 중... (${fullPrompt.length / 3}토큰 처리)"
+            else
+                "📝 Turn $turns: 결과 정리 중... (${fullPrompt.length / 3}토큰 처리)"
+            onStatus?.invoke(statusMsg)
+            Log.i(TAG, "Turn $turns: calling LLM (${fullPrompt.length} chars, phase=$phase)")
+            val llmStartTime = System.currentTimeMillis()
+            val llmOutput = engine.generate(fullPrompt, agentConfig, grammar)
+            val llmDuration = System.currentTimeMillis() - llmStartTime
+            Log.i(TAG, "Turn $turns: LLM returned ${llmOutput.length} chars in ${llmDuration}ms")
 
-            if (llmOutput.isBlank() || llmOutput.startsWith("[오류")) {
+            if (llmOutput.isBlank()) {
+                Log.e(TAG, "Turn $turns: LLM returned blank output (prompt ${fullPrompt.length} chars)")
+                onStatus?.invoke("❌ 응답 생성 실패: 컨텍스트 윈도우가 부족하거나 모델 오류가 발생했습니다.")
+                finalResponse = "[오류: 응답 생성 실패 - 프롬프트(${fullPrompt.length / 3}토큰)가 컨텍스트 윈도우를 초과했을 수 있습니다. Settings에서 n_ctx를 높이세요.]"
+                break
+            }
+            if (llmOutput.startsWith("[오류")) {
+                onStatus?.invoke("❌ $llmOutput")
                 finalResponse = llmOutput
                 break
             }
@@ -83,12 +130,20 @@ class AgenticLoop(
             }
 
             if (textResponse != null && toolCall == null) {
-                // Pure text response - loop ends
-                finalResponse = textResponse
-                if (!isHeartbeat) {
-                    memory.onChatMessage("assistant", textResponse)
+                // 도구 미사용 텍스트 응답 → 파싱 에러와 동일하게 재시도 유도
+                consecutiveParseErrors++
+                Log.w(TAG, "Turn $turns: text-only response, retry #$consecutiveParseErrors")
+                if (consecutiveParseErrors >= 2) {
+                    // 2번 연속 텍스트 → 수락하고 종료
+                    finalResponse = textResponse
+                    if (!isHeartbeat) memory.onChatMessage("assistant", textResponse)
+                    break
                 }
-                break
+                onStatus?.invoke("🔄 도구를 사용하여 재시도합니다...")
+                conversationHistory.add("assistant" to textResponse)
+                conversationHistory.add("system" to
+                    "[시스템] 반드시 도구를 사용하세요. 사용자에게 메시지를 전달할 때는 notify_user 도구를 사용하세요.")
+                continue
             }
 
             if (toolCall != null) {
@@ -96,10 +151,19 @@ class AgenticLoop(
                 totalToolCalls++
 
                 Log.i(TAG, "Turn $turns: tool_call=${toolCall.name}")
+                onStatus?.invoke("🔧 도구 실행 중: ${toolCall.name}")
 
                 // Execute tool
                 val result = toolRouter.execute(toolCall)
                 memory.onToolResult(toolCall.name, result.output)
+
+                // notify_user is the final response — break immediately
+                if (toolCall.name == "notify_user") {
+                    finalResponse = toolCall.arguments.optString("message", result.output)
+                    if (!isHeartbeat) memory.onChatMessage("assistant", finalResponse)
+                    Log.i(TAG, "Turn $turns: notify_user → loop done")
+                    break
+                }
 
                 // Truncate large tool output to stay within token budget
                 val truncatedOutput = if (result.output.length > MAX_TOOL_OUTPUT_CHARS) {
@@ -124,6 +188,7 @@ class AgenticLoop(
                     finalResponse = llmOutput  // Give up parsing, return raw output
                     break
                 }
+                onStatus?.invoke("🔄 응답 형식 오류, 재시도합니다...")
                 val feedback = ToolCallParser.buildParseErrorFeedback(llmOutput, "도구 호출 형식 오류")
                 conversationHistory.add("system" to feedback)
             }
@@ -131,41 +196,51 @@ class AgenticLoop(
 
         if (turns >= MAX_TURNS || totalToolCalls >= MAX_TOOL_CALLS) {
             Log.w(TAG, "Loop limit reached: turns=$turns, toolCalls=$totalToolCalls")
+            onStatus?.invoke("⚠️ 최대 시도 횟수에 도달했습니다.")
         }
 
         if (isHeartbeat && finalResponse.isNotBlank()) {
             memory.onHeartbeatResult("heartbeat_response", finalResponse.take(200))
         }
 
-        Log.i(TAG, "Loop result: response=${finalResponse.take(100)}, turns=$turns, tools=$totalToolCalls")
+        val totalDuration = System.currentTimeMillis() - loopStartTime
+        Log.i(TAG, "Loop done: total=${totalDuration}ms, turns=$turns, tools=$totalToolCalls")
         LoopResult(finalResponse, totalToolCalls, turns)
     } } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-        Log.e(TAG, "Agentic loop timed out after ${TOTAL_TIMEOUT_MS}ms")
-        throw e
+        Log.e(TAG, "Agentic loop timed out after ${timeoutMs}ms")
+        onStatus?.invoke("⚠️ 응답 시간이 초과되었습니다.")
+        LoopResult("[오류: 시간 초과]", 0, 0)
     }
 
     private fun buildSystemPrompt(isHeartbeat: Boolean): String = buildString {
         append(memory.buildSystemPrompt())
         appendLine()
+        appendLine("## 필수 규칙")
+        appendLine("모든 응답은 반드시 <tool_call> 형식의 도구 호출로 수행하세요.")
+        appendLine("사용자에게 말할 때는 notify_user 도구를 사용하세요.")
+        appendLine()
         append(toolRouter.getToolDefinitions())
+        appendLine()
+        appendLine("## 예시")
+        appendLine("사용자: 홈 디렉토리가 어디야?")
+        appendLine("어시스턴트:")
+        appendLine("<tool_call>")
+        appendLine("""{"name": "shell", "arguments": {"command": "pwd"}}""")
+        appendLine("</tool_call>")
         if (isHeartbeat) {
             appendLine()
             appendLine("## 하트비트 모드")
-            appendLine("현재 하트비트 시간입니다. 메모리와 할 일을 점검하고, 필요한 행동을 수행하세요.")
-            appendLine("행동이 필요 없으면 NO_ACTION을 출력하세요.")
+            appendLine("메모리와 할 일을 점검하세요. 행동이 필요 없으면 NO_ACTION을 출력하세요.")
         }
     }
 
     private fun buildHeartbeatPrompt(): String = buildString {
-        appendLine("하트비트 점검 시간입니다.")
-        appendLine("1. 할 일 목록에서 지금 해야 할 것이 있는가?")
-        appendLine("2. 사용자에게 알려야 할 것이 있는가?")
-        appendLine("3. 새로 학습한 패턴이 있는가?")
+        appendLine("하트비트 점검: 할 일 목록과 메모리를 확인하세요.")
         appendLine("행동이 필요 없으면 NO_ACTION을 출력하세요.")
     }
 
     private fun buildPrompt(systemPrompt: String, history: List<Pair<String, String>>): String {
-        val MAX_PROMPT_CHARS = 9000  // ~3000 tokens (chars/3 approximation for n_ctx=4096)
+        val MAX_PROMPT_CHARS = 6000  // ~2000 tokens for n_ctx=2048 compatibility
 
         // Always include system prompt block
         val systemBlock = buildString {
