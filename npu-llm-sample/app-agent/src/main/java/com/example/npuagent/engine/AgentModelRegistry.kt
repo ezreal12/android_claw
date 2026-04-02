@@ -11,6 +11,7 @@ data class ModelInfo(
     val license: String,
     val description: String,
     val defaultModelConfig: ModelConfig,
+    val timeoutMs: Long = 300_000L,
     /** HTP sessions needed (1 per ~2GB of model weight). Set once before first load. */
     val ndev: Int = 1
 )
@@ -53,7 +54,8 @@ object AgentModelRegistry {
             fileName = "Yi-1.5-6B-Chat-Q4_K_M.gguf",
             license = "Apache 2.0",
             description = "최고 품질, 메모리 최적화 적용",
-            defaultModelConfig = ModelConfig(nCtx = 4096, nBatch = 256),
+            defaultModelConfig = ModelConfig(nCtx = 2048, nBatch = 256),
+            timeoutMs = 600_000L,  // 6B 모델은 10분 타임아웃
             ndev = 2  // 3.5GB → needs 2 sessions
         )
     )

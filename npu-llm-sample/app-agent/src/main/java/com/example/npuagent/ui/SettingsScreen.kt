@@ -101,7 +101,7 @@ fun SettingsScreen(
         // n_ctx: Preset chips
         SettingLabel("n_ctx (컨텍스트 길이)")
         PresetChipRow(
-            options = listOf(512, 1024, 2048, 4096),
+            options = listOf(2048, 4096),
             selected = viewModel.nCtx,
             onSelect = { viewModel.updateNCtx(it) },
             labelSuffix = ""

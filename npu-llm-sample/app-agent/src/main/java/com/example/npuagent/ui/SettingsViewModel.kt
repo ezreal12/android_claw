@@ -32,7 +32,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         get() = AgentModelRegistry.findById(selectedModelId) ?: AgentModelRegistry.defaultModel
 
     // ── ModelConfig states ──
-    var nCtx by mutableIntStateOf(prefs.getInt("n_ctx", selectedModel.defaultModelConfig.nCtx))
+    var nCtx by mutableIntStateOf(
+        prefs.getInt("n_ctx", selectedModel.defaultModelConfig.nCtx).coerceAtLeast(2048)
+    )
         private set
     var nThreads by mutableIntStateOf(prefs.getInt("n_threads", 4))
         private set

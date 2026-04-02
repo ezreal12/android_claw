@@ -87,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 NpuInitializer.setSessionCount(model.ndev)
 
                 agentController.generateConfig = generateConfig
+                agentController.modelTimeoutMs = model.timeoutMs
                 agentController.initialize(modelPath, modelConfig)
                 _isInitialized.value = true
                 Log.i(TAG, "Agent initialized successfully")
