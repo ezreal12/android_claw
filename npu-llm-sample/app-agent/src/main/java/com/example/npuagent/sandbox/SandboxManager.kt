@@ -40,6 +40,12 @@ class SandboxManager(private val context: Context) {
      * Falls back to plain shell if rootfs not installed.
      */
     fun createSession(scope: CoroutineScope, rows: Int = 40, cols: Int = 120): PtySession {
+        // Close previous session to prevent resource leaks (FIX #9)
+        if (currentSession != null) {
+            Log.w(TAG, "Closing existing session before creating new one")
+            currentSession?.close()
+            currentSession = null
+        }
         Log.i(TAG, "Creating session (rootfs=${isRootfsInstalled()})")
         val cmd: String
         val args: Array<String>
