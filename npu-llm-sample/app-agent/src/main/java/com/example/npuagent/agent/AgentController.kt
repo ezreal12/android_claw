@@ -7,6 +7,7 @@ import com.example.npuagent.engine.LlmEngine
 import com.example.npuagent.engine.ModelConfig
 import com.example.npuagent.engine.AgentModelRegistry
 import com.example.npuagent.memory.MemoryManager
+import com.example.npuagent.sandbox.CommandRegistry
 import com.example.npuagent.sandbox.SandboxManager
 import com.example.npuagent.agent.tools.*
 import kotlinx.coroutines.*
@@ -26,6 +27,7 @@ class AgentController(private val context: Context) {
     val engine = LlmEngine()
     val memory = MemoryManager(context)
     val sandbox = SandboxManager(context)
+    val commandRegistry = CommandRegistry()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -41,7 +43,7 @@ class AgentController(private val context: Context) {
     private lateinit var agenticLoop: AgenticLoop
 
     var modelConfig = AgentModelRegistry.defaultModel.defaultModelConfig
-    var modelTimeoutMs: Long = 300_000L  // MainViewModel에서 설정
+    var modelTimeoutMs: Long = 900_000L  // MainViewModel에서 모델별 설정
     var generateConfig = GenerateConfig.CHAT  // Settings UI용 (에이전틱 루프와 무관)
 
     private var eventLoopJob: Job? = null
@@ -68,7 +70,10 @@ class AgentController(private val context: Context) {
         // Build tools
         val filesDir = context.filesDir
         val tools = listOf(
-            ShellTool(sandbox),
+            ShellTool(sandbox, commandRegistry),
+            ShellBgTool(sandbox, commandRegistry),
+            ShellCheckTool(sandbox, commandRegistry),
+            ShellKillTool(sandbox, commandRegistry),
             FileReadTool(filesDir),
             FileWriteTool(filesDir),
             MemoryReadTool(memory),
@@ -122,7 +127,9 @@ class AgentController(private val context: Context) {
         addChatMessage("user", message)
         try {
             val result = agenticLoop.run(userMessage = message)
-            if (result.response.isNotBlank()) {
+            // Note: notify_user tool already adds the message via NotifyTool callback.
+            // Only add here if the loop ended without notify_user (e.g. text-only response).
+            if (result.response.isNotBlank() && result.toolCallsMade == 0) {
                 addChatMessage("assistant", result.response)
             }
         } catch (e: Exception) {

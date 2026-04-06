@@ -37,6 +37,7 @@ class ToolRouter(private val tools: List<Tool>) {
             val result = tool.execute(toolCall.arguments)
             val duration = System.currentTimeMillis() - startTime
             Log.i(TAG, "Tool ${toolCall.name} completed in ${duration}ms, success=${result.success}")
+            Log.i(TAG, "Tool ${toolCall.name} result (${result.output.length} chars): ${result.output.take(300)}")
             result
         } catch (e: Exception) {
             val duration = System.currentTimeMillis() - startTime

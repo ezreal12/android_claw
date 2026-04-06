@@ -29,6 +29,7 @@ object AgentModelRegistry {
             license = "Apache 2.0",
             description = "한국어 최우수, 속도/품질 균형 (기본값)",
             defaultModelConfig = ModelConfig(nCtx = 4096, nBatch = 512),
+            timeoutMs = 900_000L,  // 3B: prefill ~120s × 2turns + margin = 15분
             ndev = 1  // 1.8GB → fits in 1 session (~2GB)
         ),
         ModelInfo(
@@ -42,6 +43,7 @@ object AgentModelRegistry {
             license = "MIT",
             description = "추론/수학 최강, 영어 중심",
             defaultModelConfig = ModelConfig(nCtx = 4096, nBatch = 512),
+            timeoutMs = 900_000L,  // 3.8B: prefill ~150s × 2turns + margin = 15분
             ndev = 2  // 2.3GB → needs 2 sessions
         ),
         ModelInfo(
@@ -55,7 +57,7 @@ object AgentModelRegistry {
             license = "Apache 2.0",
             description = "최고 품질, 메모리 최적화 적용",
             defaultModelConfig = ModelConfig(nCtx = 2048, nBatch = 256),
-            timeoutMs = 600_000L,  // 6B 모델은 10분 타임아웃
+            timeoutMs = 1_800_000L,  // 6B: prefill ~272s × 2turns + margin = 30분
             ndev = 2  // 3.5GB → needs 2 sessions
         )
     )

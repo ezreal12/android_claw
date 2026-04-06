@@ -11,7 +11,7 @@ class AgenticLoop(
     private val toolRouter: ToolRouter,
     private val memory: MemoryManager,
     private val agentConfig: GenerateConfig = GenerateConfig.AGENT,
-    private val timeoutMs: Long = 300_000L,
+    private val timeoutMs: Long = 900_000L,
     private val onStatus: ((String) -> Unit)? = null
 ) {
     companion object {
@@ -42,7 +42,7 @@ root        ::= tool-call | no-action
 tool-call   ::= "<tool_call>\n" tool-json "\n</tool_call>"
 no-action   ::= "NO_ACTION"
 tool-json   ::= "{\"name\": \"" action-name "\", \"arguments\": " arguments "}"
-action-name ::= "shell" | "file_read" | "file_write" | "memory_read" | "memory_update" | "task_add" | "task_complete"
+action-name ::= "shell" | "shell_bg" | "shell_check" | "shell_kill" | "file_read" | "file_write" | "memory_read" | "memory_update" | "task_add" | "task_complete"
 """ + JSON_RULES
 
         /** Phase 2: 결과 보고만 허용 (notify_user 강제) */
@@ -107,6 +107,7 @@ tool-json   ::= "{\"name\": \"notify_user\", \"arguments\": " arguments "}"
             val llmOutput = engine.generate(fullPrompt, agentConfig, grammar)
             val llmDuration = System.currentTimeMillis() - llmStartTime
             Log.i(TAG, "Turn $turns: LLM returned ${llmOutput.length} chars in ${llmDuration}ms")
+            Log.i(TAG, "Turn $turns: LLM raw output: ${llmOutput.take(500)}")
 
             if (llmOutput.isBlank()) {
                 Log.e(TAG, "Turn $turns: LLM returned blank output (prompt ${fullPrompt.length} chars)")
@@ -180,6 +181,7 @@ tool-json   ::= "{\"name\": \"notify_user\", \"arguments\": " arguments "}"
                 conversationHistory.add("tool" to "[도구 결과: ${toolCall.name}]\n$truncatedOutput")
 
                 Log.i(TAG, "Turn $turns: tool result success=${result.success} (${result.output.length} chars)")
+                Log.i(TAG, "Turn $turns: tool result → LLM: ${truncatedOutput.take(300)}")
             } else {
                 // Parse error
                 consecutiveParseErrors++
