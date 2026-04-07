@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": ["mcp__tavily__tavily_research"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__tavily__tavily_research",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'BLOCKED: tavily_research is disabled to save credits. Use tavily_search instead.' && exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
