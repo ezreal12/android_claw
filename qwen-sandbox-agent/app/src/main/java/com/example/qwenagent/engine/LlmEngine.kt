@@ -22,6 +22,32 @@ class LlmEngine {
 
     companion object {
         private const val TAG = "LlmEngine"
+
+        /** Paired <think>...</think> blocks (greedy across newlines) */
+        private val THINK_BLOCK_REGEX = Regex("<think>[\\s\\S]*?</think>")
+
+        /** Orphan </think> tag (when <think> was cut off by token limit) */
+        private val ORPHAN_THINK_CLOSE_REGEX = Regex("</think>")
+
+        /**
+         * Qwen3 thinking 태그를 제거한다.
+         *
+         * 처리 패턴:
+         * - `<think>any content</think>actual` → `actual`
+         * - `</think>actual` → `actual`  (orphan closing tag)
+         * - `text<think>thinking</think>more` → `textmore`
+         *
+         * @param output LLM 원본 출력
+         * @return thinking 태그가 제거된 깨끗한 출력
+         */
+        fun stripThinkingTags(output: String): String {
+            // 1) Remove paired <think>...</think> blocks
+            var result = THINK_BLOCK_REGEX.replace(output, "")
+            // 2) Remove orphan </think> tags
+            result = ORPHAN_THINK_CLOSE_REGEX.replace(result, "")
+            // 3) Trim leading/trailing whitespace
+            return result.trim()
+        }
     }
 
     val isLoaded: Boolean get() = engine.isLoaded
@@ -118,8 +144,9 @@ class LlmEngine {
                 grammar = grammar
             )
 
-            Log.d(TAG, "Generated ${result.length} chars")
-            result
+            val cleaned = stripThinkingTags(result)
+            Log.d(TAG, "Generated ${result.length} chars (${result.length - cleaned.length} stripped)")
+            cleaned
         } catch (e: Exception) {
             Log.e(TAG, "Generation failed", e)
             "[error: generation failed - ${e.message}]"
