@@ -1,1 +1,14 @@
 *.png
+
+# Gradle
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Android NDK / CMake
+.cxx/
+.externalNativeBuild/
