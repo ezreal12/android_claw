@@ -20,10 +20,12 @@ import org.json.JSONObject
  *
  * @param engine LLM 엔진 인스턴스
  * @param toolRouter 도구 라우팅 인스턴스
+ * @param contextManager 토큰 예산 관리 및 Observation Masking 담당
  */
 class PlanExecuteLoop(
     private val engine: LlmEngine,
-    private val toolRouter: ToolRouter
+    private val toolRouter: ToolRouter,
+    private val contextManager: ContextManager = ContextManager()
 ) {
 
     companion object {
@@ -54,10 +56,15 @@ class PlanExecuteLoop(
     fun run(userMessage: String): Flow<AgentEvent> = flow {
         totalLlmCalls = 0
 
+        // ── Phase 0: 환경 프리페치 ──────────────────────────────
+        Log.i(TAG, "Phase 0: 환경 프리페치 시작")
+        val envContext = fetchEnvironmentContext()
+        Log.i(TAG, "환경 프리페치 완료: ${envContext.length}자")
+
         // ── Phase 1: 계획 추론 ──────────────────────────────────
         Log.i(TAG, "Phase 1: 계획 추론 시작")
 
-        val planResult = generatePlan(userMessage)
+        val planResult = generatePlan(userMessage, envContext)
 
         if (planResult is ToolCallParser.ParseError) {
             val errorMsg = "계획 생성 실패: ${planResult.reason}"
@@ -94,7 +101,7 @@ class PlanExecuteLoop(
                 eventEmitter = { emit(it) }
             )
 
-            stepSummaries.add("스텝 ${index + 1}: ${stepResult.summary}")
+            stepSummaries.add("Step ${index + 1}: ${stepResult.summary}")
             emit(AgentEvent.StepCompleted(index = index + 1, summary = stepResult.summary))
             Log.i(TAG, "스텝 ${index + 1} 완료: ${stepResult.summary}")
         }
@@ -113,14 +120,92 @@ class PlanExecuteLoop(
         Log.i(TAG, "에이전트 루프 완료 (총 LLM 호출: $totalLlmCalls)")
     }
 
+    // ── 환경 프리페치 ─────────────────────────────────────────────
+
+    /**
+     * 계획 생성 전에 샌드박스 환경 정보를 수집한다.
+     * pwd, ls, whoami를 실행하여 현재 작업 디렉토리와 파일 목록을 가져온다.
+     * LLM 호출 없이 셸 명령 1회로 완료 (~50ms).
+     */
+    private suspend fun fetchEnvironmentContext(): String {
+        return try {
+            val result = toolRouter.execute(
+                name = "shell",
+                arguments = JSONObject().put("command", "echo '=== PWD ===' && pwd && echo '=== FILES ===' && ls -la && echo '=== USER ===' && whoami")
+            )
+            if (result.success) {
+                result.output
+            } else {
+                Log.w(TAG, "환경 프리페치 실패: ${result.output}")
+                "Working directory: unknown\nFiles: unable to list"
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "환경 프리페치 예외", e)
+            "Working directory: unknown\nFiles: unable to list"
+        }
+    }
+
+    // ── 에러 복구 ────────────────────────────────────────────────
+
+    /**
+     * 도구 에러 발생 시 관련 경로를 자동 탐색하여 복구 정보를 제공한다.
+     *
+     * "No such file" 등의 경로 관련 에러가 발생하면:
+     * 1. 에러 메시지에서 경로를 추출
+     * 2. 해당 경로의 부모 디렉토리에 대해 ls 실행
+     * 3. 결과를 원래 에러 메시지에 첨부하여 반환
+     *
+     * 이를 통해 모델이 실제 존재하는 파일/디렉토리를 확인하고
+     * 다음 시도에서 올바른 경로를 사용할 수 있다.
+     */
+    private suspend fun tryAutoRecovery(
+        arguments: JSONObject,
+        errorOutput: String
+    ): String {
+        // 경로 관련 에러인지 확인
+        if (!errorOutput.contains("No such file") &&
+            !errorOutput.contains("not found") &&
+            !errorOutput.contains("does not exist")) {
+            return errorOutput
+        }
+
+        // arguments에서 path 추출
+        val path = arguments.optString("path", "")
+            .ifEmpty { arguments.optString("command", "") }
+
+        if (path.isEmpty() || path == "/") {
+            return errorOutput
+        }
+
+        // 부모 디렉토리 계산
+        val parentPath = if (path.contains("/")) {
+            path.substringBeforeLast("/").ifEmpty { "/" }
+        } else {
+            "."
+        }
+
+        Log.i(TAG, "에러 복구: '$path' 실패 → '$parentPath' 탐색")
+
+        return try {
+            val lsResult = toolRouter.execute(
+                name = "shell",
+                arguments = JSONObject().put("command", "ls -la $parentPath 2>/dev/null || echo 'Directory not found: $parentPath'")
+            )
+            "$errorOutput\n\n[Auto-Recovery] Listing '$parentPath':\n${lsResult.output}"
+        } catch (e: Exception) {
+            Log.w(TAG, "에러 복구 실패", e)
+            errorOutput
+        }
+    }
+
     // ── 계획 생성 ───────────────────────────────────────────────
 
     /**
      * 사용자 메시지를 분석하여 실행 계획을 생성한다.
      * 파싱 실패 시 최대 [MAX_PARSE_RETRIES]회 재시도한다.
      */
-    private suspend fun generatePlan(userMessage: String): ToolCallParser.ParseResult {
-        val prompt = buildPlanPrompt(userMessage)
+    private suspend fun generatePlan(userMessage: String, envContext: String): ToolCallParser.ParseResult {
+        val prompt = buildPlanPrompt(userMessage, envContext)
 
         for (attempt in 1..MAX_PARSE_RETRIES) {
             totalLlmCalls++
@@ -176,30 +261,34 @@ class PlanExecuteLoop(
         previousSummaries: List<String>,
         eventEmitter: suspend (AgentEvent) -> Unit
     ): StepResult {
-        val conversationTurns = mutableListOf<ConversationTurn>()
+        // ContextManager 형식의 대화 히스토리 (Observation Masking 적용됨)
+        val conversationHistory = mutableListOf<ConversationTurn>()
         var attempts = 0
         var lastToolKey = ""  // 반복 감지용: "name:args"
+        var lastToolResponse = ""  // 최종 자동 요약용
 
         while (attempts < MAX_STEP_ATTEMPTS && totalLlmCalls < MAX_TOTAL_CALLS) {
             attempts++
             totalLlmCalls++
 
-            Log.d(TAG, "스텝 $stepIndex 시도 $attempts/$MAX_STEP_ATTEMPTS (총 호출: $totalLlmCalls)")
+            Log.d(TAG, "Step $stepIndex attempt $attempts/$MAX_STEP_ATTEMPTS (total calls: $totalLlmCalls)")
 
             // ── 방어 4: Grammar 동적 전환 ──
             val grammar = if (attempts >= FORCE_STEP_DONE_AT) {
-                Log.i(TAG, "Grammar 강제 전환: STEP_DONE_ONLY (시도 $attempts)")
+                Log.i(TAG, "Grammar forced switch: STEP_DONE_ONLY (attempt $attempts)")
                 STEP_DONE_ONLY_GRAMMAR
             } else {
                 ACTION_GRAMMAR
             }
 
-            val prompt = buildExecutionPrompt(
-                allSteps = allSteps,
-                currentStepIndex = stepIndex,
-                task = task,
+            // ContextManager를 통한 프롬프트 빌드 (Observation Masking + 토큰 예산 적용)
+            val systemPrompt = buildExecutionSystemPrompt(toolRouter.getToolDefinitions())
+            val prompt = contextManager.buildExecutionPrompt(
+                systemPrompt = systemPrompt,
+                plan = allSteps,
+                currentStepIndex = stepIndex - 1,  // ContextManager는 0-based 인덱스
                 previousSummaries = previousSummaries,
-                conversationTurns = conversationTurns
+                conversationHistory = conversationHistory
             )
 
             val output = engine.generate(
@@ -208,13 +297,13 @@ class PlanExecuteLoop(
                 grammar = grammar
             )
 
-            Log.d(TAG, "실행 LLM 출력: ${output.take(500)}")
+            Log.d(TAG, "Execution LLM output: ${output.take(500)}")
 
             val parseResult = ToolCallParser.parseAction(output)
 
             when (parseResult) {
                 is ToolCallParser.StepDoneResult -> {
-                    Log.d(TAG, "스텝 $stepIndex 완료: ${parseResult.summary}")
+                    Log.d(TAG, "Step $stepIndex done: ${parseResult.summary}")
                     return StepResult(
                         summary = parseResult.summary,
                         success = true
@@ -225,11 +314,10 @@ class PlanExecuteLoop(
                     // ── 방어 3: 반복 감지 ──
                     val currentToolKey = "${parseResult.name}:${parseResult.arguments}"
                     if (currentToolKey == lastToolKey) {
-                        Log.i(TAG, "반복 감지: 동일 도구+인자 2회 연속 → 자동 step_done")
-                        val autoSummary = conversationTurns.lastOrNull()?.toolOutput
-                            ?.take(200) ?: task
+                        Log.i(TAG, "Repeat detected: same tool+args twice → auto step_done")
+                        val autoSummary = lastToolResponse.take(200).ifEmpty { task }
                         return StepResult(
-                            summary = "자동 완료 (반복 감지): $autoSummary",
+                            summary = "Auto-completed (repeat detected): $autoSummary",
                             success = true
                         )
                     }
@@ -249,47 +337,68 @@ class PlanExecuteLoop(
 
                     eventEmitter(AgentEvent.ToolResultReceived(toolResult.output))
 
-                    // ── 방어 2: 완료 힌트 삽입 ──
-                    val toolOutputWithHint = if (attempts >= HINT_STEP_DONE_AT) {
-                        "${toolResult.output}\n\n[시스템 알림] 도구를 ${attempts}회 호출했습니다. " +
-                            "이 스텝의 목표('$task')가 달성되었다면 " +
-                            "<step_done>요약</step_done>을 출력하세요."
+                    // ── 에러 복구: 파일 경로 에러 시 자동 탐색 ──
+                    val recoveredOutput = if (!toolResult.success) {
+                        tryAutoRecovery(parseResult.arguments, toolResult.output)
                     } else {
                         toolResult.output
                     }
 
-                    conversationTurns.add(
+                    // ── 방어 2: 완료 힌트 삽입 ──
+                    val toolOutputWithHint = if (attempts >= HINT_STEP_DONE_AT) {
+                        "$recoveredOutput\n\n[System] You have called tools $attempts times. " +
+                            "If the goal ('$task') is achieved, output " +
+                            "<step_done>summary</step_done> now."
+                    } else {
+                        recoveredOutput
+                    }
+
+                    lastToolResponse = toolOutputWithHint
+
+                    // ContextManager 형식: assistant(tool_call) + user(tool_response) 쌍
+                    conversationHistory.add(
                         ConversationTurn(
-                            assistantOutput = output,
-                            toolName = parseResult.name,
-                            toolOutput = toolOutputWithHint
+                            role = "assistant",
+                            content = output,
+                            isToolCall = true
+                        )
+                    )
+                    conversationHistory.add(
+                        ConversationTurn(
+                            role = "user",
+                            content = "<tool_response>\n[Tool Result: ${parseResult.name}]\n$toolOutputWithHint\n</tool_response>",
+                            isToolResponse = true
                         )
                     )
 
-                    Log.d(TAG, "도구 결과 추가 (${parseResult.name}), 다음 시도로 진행")
+                    Log.d(TAG, "Tool result added (${parseResult.name}), proceeding to next attempt")
                 }
 
                 is ToolCallParser.ParseError -> {
-                    Log.w(TAG, "스텝 $stepIndex 파싱 실패: ${parseResult.reason}")
-                    conversationTurns.add(
+                    Log.w(TAG, "Step $stepIndex parse error: ${parseResult.reason}")
+                    conversationHistory.add(
+                        ConversationTurn(role = "assistant", content = output)
+                    )
+                    conversationHistory.add(
                         ConversationTurn(
-                            assistantOutput = output,
-                            toolName = null,
-                            toolOutput = "[시스템] 출력 형식 오류. " +
-                                "<tool_call>{...}</tool_call> 또는 " +
-                                "<step_done>요약</step_done> 형식으로 출력하세요."
+                            role = "user",
+                            content = "[System] Invalid output format. " +
+                                "Use <tool_call>{...}</tool_call> or " +
+                                "<step_done>summary</step_done>."
                         )
                     )
                 }
 
                 is ToolCallParser.PlanResult -> {
-                    Log.e(TAG, "스텝 실행 중 예상치 못한 PlanResult")
-                    conversationTurns.add(
+                    Log.e(TAG, "Unexpected PlanResult during step execution")
+                    conversationHistory.add(
+                        ConversationTurn(role = "assistant", content = output)
+                    )
+                    conversationHistory.add(
                         ConversationTurn(
-                            assistantOutput = output,
-                            toolName = null,
-                            toolOutput = "[시스템] 현재는 스텝 실행 단계입니다. " +
-                                "<tool_call> 또는 <step_done>으로 응답하세요."
+                            role = "user",
+                            content = "[System] You are in step execution phase. " +
+                                "Respond with <tool_call> or <step_done>."
                         )
                     )
                 }
@@ -297,13 +406,13 @@ class PlanExecuteLoop(
         }
 
         // 최대 시도 초과 시 마지막 도구 결과로 자동 요약 생성
-        val lastOutput = conversationTurns.lastOrNull()?.toolOutput?.take(200) ?: task
+        val lastOutput = lastToolResponse.take(200).ifEmpty { task }
         val reason = if (totalLlmCalls >= MAX_TOTAL_CALLS) {
-            "전체 LLM 호출 한도 도달"
+            "Total LLM call limit reached"
         } else {
-            "스텝 최대 시도 횟수 도달 ($MAX_STEP_ATTEMPTS)"
+            "Max step attempts reached ($MAX_STEP_ATTEMPTS)"
         }
-        Log.w(TAG, "스텝 $stepIndex 미완료: $reason → 자동 요약 생성")
+        Log.w(TAG, "Step $stepIndex incomplete: $reason → auto summary")
 
         return StepResult(
             summary = "$lastOutput ($reason)",
@@ -341,65 +450,19 @@ class PlanExecuteLoop(
 
     /**
      * 계획 추론용 프롬프트를 구성한다.
+     * 환경 정보를 user 메시지 앞에 삽입하여 모델이 실제 파일시스템을 참조하도록 한다.
      */
-    private fun buildPlanPrompt(userMessage: String): String {
+    private fun buildPlanPrompt(userMessage: String, envContext: String): String {
         return buildString {
             append("<|im_start|>system\n")
             append(PLAN_SYSTEM_PROMPT)
             append("\n<|im_end|>\n")
             append("<|im_start|>user\n")
+            append("[Environment]\n")
+            append(envContext)
+            append("\n\n[User Request]\n")
             append(userMessage)
             append("\n<|im_end|>\n")
-            append("<|im_start|>assistant\n")
-        }
-    }
-
-    /**
-     * 스텝 실행용 프롬프트를 구성한다.
-     * 적응형 실행: 이전 도구 결과를 대화 히스토리로 포함한다.
-     */
-    private fun buildExecutionPrompt(
-        allSteps: List<Step>,
-        currentStepIndex: Int,
-        task: String,
-        previousSummaries: List<String>,
-        conversationTurns: List<ConversationTurn>
-    ): String {
-        val toolDefs = toolRouter.getToolDefinitions()
-
-        return buildString {
-            // 시스템 프롬프트
-            append("<|im_start|>system\n")
-            append(buildExecutionSystemPrompt(toolDefs))
-            append("\n<|im_end|>\n")
-
-            // 초기 사용자 메시지 (계획 + 이전 결과 + 현재 스텝)
-            append("<|im_start|>user\n")
-            append(buildStepUserMessage(allSteps, currentStepIndex, task, previousSummaries))
-            append("\n<|im_end|>\n")
-
-            // 적응형 실행: 대화 턴 히스토리
-            for (turn in conversationTurns) {
-                // assistant 턴 (도구 호출 또는 이전 출력)
-                append("<|im_start|>assistant\n")
-                append(turn.assistantOutput)
-                append("\n<|im_end|>\n")
-
-                // user 턴 (도구 결과 피드백)
-                append("<|im_start|>user\n")
-                if (turn.toolName != null) {
-                    append("<tool_response>\n")
-                    append("[도구 결과: ${turn.toolName}]\n")
-                    append(turn.toolOutput)
-                    append("\n</tool_response>")
-                } else {
-                    // 파싱 실패 등의 시스템 피드백
-                    append(turn.toolOutput)
-                }
-                append("\n<|im_end|>\n")
-            }
-
-            // 마지막 assistant 시작
             append("<|im_start|>assistant\n")
         }
     }
@@ -418,39 +481,6 @@ class PlanExecuteLoop(
     }
 
     /**
-     * 스텝 실행의 초기 사용자 메시지를 구성한다.
-     */
-    private fun buildStepUserMessage(
-        allSteps: List<Step>,
-        currentStepIndex: Int,
-        task: String,
-        previousSummaries: List<String>
-    ): String {
-        return buildString {
-            // 현재 계획
-            append("현재 계획:\n")
-            append(allSteps.joinToString(",", "[", "]") { step ->
-                """{"step":${step.step},"task":"${step.task}"}"""
-            })
-            append("\n\n")
-
-            // 이전 스텝 결과
-            append("이전 스텝 결과:\n")
-            if (previousSummaries.isEmpty()) {
-                append("(없음)")
-            } else {
-                previousSummaries.forEach { summary ->
-                    append("- $summary\n")
-                }
-            }
-            append("\n\n")
-
-            // 현재 스텝
-            append("현재 스텝: 스텝 $currentStepIndex - $task")
-        }
-    }
-
-    /**
      * 최종 응답 생성용 프롬프트를 구성한다.
      */
     private fun buildFinalResponsePrompt(
@@ -465,25 +495,13 @@ class PlanExecuteLoop(
             append(userMessage)
             append("\n<|im_end|>\n")
             append("<|im_start|>assistant\n")
-            append("작업이 완료되었습니다. 수행한 내용을 요약합니다.\n\n")
+            append("Task completed. Here is a summary of what was done.\n\n")
             stepSummaries.forEach { summary ->
                 append("- $summary\n")
             }
             append("\n")
         }
     }
-
-    // ── 내부 데이터 클래스 ───────────────────────────────────────
-
-    /**
-     * 적응형 실행을 위한 대화 턴 정보.
-     * assistant의 출력과 그에 대한 도구 결과(또는 시스템 피드백)를 쌍으로 보관한다.
-     */
-    private data class ConversationTurn(
-        val assistantOutput: String,
-        val toolName: String?,
-        val toolOutput: String
-    )
 
     // ── Grammar 상수 ────────────────────────────────────────────
 
@@ -527,58 +545,66 @@ class PlanExecuteLoop(
     // ── 프롬프트 템플릿 상수 ─────────────────────────────────────
 
     private val PLAN_SYSTEM_PROMPT = """
-당신은 리눅스 샌드박스를 제어하는 에이전트입니다.
-사용자 요청을 분석하여 구체적인 작업 스텝을 계획하세요.
+You are an agent that controls a Linux sandbox.
+Analyze the user's request and create an action plan.
 
-사용 가능한 도구:
-- shell: 셸 명령 실행
-- file_read: 파일 읽기 (줄 범위 지정 가능)
-- file_write: 파일 생성/수정
-- file_info: 파일 메타데이터 조회
-- grep: 패턴 검색
+Available tools: shell, file_read, file_write, file_info, grep
 
-규칙:
-1. 각 스텝은 독립적으로 실행 가능한 단위로 분리
-2. 최소 1개, 최대 10개 스텝
-3. 이전 스텝 결과에 의존하는 경우 task에 명시
-4. <plan>[...]</plan> 형식으로 출력
+Rules:
+1. Each task must describe WHAT to achieve, not HOW.
+2. Do NOT include tool names or literal file paths in the task field.
+3. Use information from [Environment] to understand the actual filesystem.
+4. Minimum 1 step, maximum 10 steps.
+5. Output in <plan>[...]</plan> format.
 
-출력 형식:
+GOOD task examples:
+- "List files in the home directory"
+- "Read the contents of the config file"
+- "Install nginx package"
+
+BAD task examples (DO NOT do this):
+- "file_info: /path/to/directory" (includes tool name + placeholder path)
+- "shell: ls -la /home" (includes tool name + command)
+- "grep: /path/to/file" (includes tool name + placeholder path)
+
+Output format:
 <plan>
-[{"step":1,"task":"작업 설명"},{"step":2,"task":"작업 설명"}]
+[{"step":1,"task":"description"},{"step":2,"task":"description"}]
 </plan>
     """.trim()
 
     private val EXECUTION_SYSTEM_PROMPT_PREFIX = """
-당신은 주어진 작업 스텝을 실행하는 에이전트입니다.
-도구를 사용하여 스텝을 완료하세요.
+You are an agent executing a given task step.
+Use the available tools to complete the step.
     """.trim()
 
     private val EXECUTION_SYSTEM_PROMPT_SUFFIX = """
-규칙:
-1. 도구 호출: <tool_call>{"name":"도구명","arguments":{...}}</tool_call>
-2. 한번에 1개 도구만 호출
-3. 도구 실행 결과를 확인하고, 목표 달성 여부를 판단
-4. 목표가 달성되었으면 반드시: <step_done>결과 요약</step_done>
-5. 추가 도구 호출은 목표 달성에 반드시 필요한 경우에만
+Rules:
+1. Call a tool: <tool_call>{"name":"tool_name","arguments":{...}}</tool_call>
+2. Call only ONE tool at a time.
+3. After receiving the tool result, decide if the goal is achieved.
+4. If the goal IS achieved: <step_done>result summary</step_done>
+5. Only call another tool if absolutely necessary for the goal.
+6. Do NOT repeat the same tool call with the same arguments.
+7. If a path does not exist, check [Auto-Recovery] listing for real paths.
 
-중요: 도구 실행 결과가 정상(exit code 0)이면 대부분 스텝이 완료된 것입니다.
-결과가 나왔으면 같은 도구를 반복하지 말고 step_done을 출력하세요.
+Important: If the tool result shows success (exit code 0) with output, the step is likely done.
+Do NOT repeat the same tool — output <step_done> instead.
 
-예시 1:
+Example 1:
 <tool_call>{"name":"shell","arguments":{"command":"ls"}}</tool_call>
-[도구 결과: shell] [exit: 0] file1.txt file2.txt
-→ <step_done>현재 디렉토리에 file1.txt, file2.txt 파일이 있습니다</step_done>
+[Tool Result: shell] [exit: 0] file1.txt file2.txt
+→ <step_done>Found file1.txt and file2.txt in current directory</step_done>
 
-예시 2:
+Example 2:
 <tool_call>{"name":"shell","arguments":{"command":"apt install nginx"}}</tool_call>
-[도구 결과: shell] [exit: 0] Setting up nginx...
-→ <step_done>nginx 패키지 설치 완료</step_done>
+[Tool Result: shell] [exit: 0] Setting up nginx...
+→ <step_done>nginx package installed successfully</step_done>
     """.trim()
 
     private val FINAL_RESPONSE_SYSTEM_PROMPT = """
-당신은 리눅스 샌드박스를 제어하는 에이전트입니다.
-사용자의 요청에 대한 작업 결과를 간결하게 요약하여 보고하세요.
-기술적 세부사항은 필요한 만큼만 포함하고, 사용자가 이해하기 쉽게 작성하세요.
+You are an agent that controls a Linux sandbox.
+Summarize the task results concisely for the user.
+Include only necessary technical details. Write in the user's language.
     """.trim()
 }

@@ -47,7 +47,7 @@ class ToolRouter {
             Log.e(TAG, "등록되지 않은 도구: $name")
             return ToolResult(
                 success = false,
-                output = "[error] 알 수 없는 도구: $name. 사용 가능: ${tools.keys.joinToString(", ")}",
+                output = "[error] Unknown tool: $name. Available: ${tools.keys.joinToString(", ")}",
                 rawLength = 0
             )
         }
@@ -66,7 +66,7 @@ class ToolRouter {
             Log.e(TAG, "도구 실행 중 예외: $name", e)
             ToolResult(
                 success = false,
-                output = "[error] 도구 실행 실패: ${e.message}",
+                output = "[error] Tool execution failed: ${e.message}",
                 rawLength = 0
             )
         }

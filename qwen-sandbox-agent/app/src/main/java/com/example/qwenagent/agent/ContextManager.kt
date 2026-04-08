@@ -52,7 +52,7 @@ class ContextManager {
         private const val KEEP_RECENT_TURNS = 2
 
         /** 마스킹된 도구 결과 대체 텍스트 */
-        private const val MASKED_OBSERVATION = "[이전 도구 출력 생략]"
+        private const val MASKED_OBSERVATION = "[previous tool output omitted]"
 
         /** 도구 결과 최대 문자 수 (머리+꼬리 잘라내기 적용) */
         private const val MAX_TOOL_RESULT_CHARS = 1500
@@ -272,16 +272,16 @@ class ContextManager {
     ): String {
         return buildString {
             // 계획 (토큰 절약을 위해 간결하게)
-            append("현재 계획:\n")
+            append("Current plan:\n")
             val planJson = plan.joinToString(",") { step ->
                 """{"step":${step.step},"task":"${step.task}"}"""
             }
             append("[$planJson]\n\n")
 
             // 이전 스텝 요약 (SUMMARY_BUDGET 이내로 잘라냄)
-            append("이전 스텝 결과:\n")
+            append("Previous step results:\n")
             if (previousSummaries.isEmpty()) {
-                append("(없음)\n\n")
+                append("(none)\n\n")
             } else {
                 val summaryText = buildSummariesWithBudget(previousSummaries)
                 append(summaryText)
@@ -291,10 +291,10 @@ class ContextManager {
             // 현재 스텝 지시
             val currentStep = plan.getOrNull(currentStepIndex)
             if (currentStep != null) {
-                append("현재 스텝: 스텝 ${currentStep.step} - ${currentStep.task}")
+                append("Current step: Step ${currentStep.step} - ${currentStep.task}")
             } else {
-                Log.w(TAG, "buildExecutionUserContent: 유효하지 않은 스텝 인덱스 $currentStepIndex")
-                append("현재 스텝: 스텝 ${currentStepIndex + 1} - (알 수 없음)")
+                Log.w(TAG, "buildExecutionUserContent: invalid step index $currentStepIndex")
+                append("Current step: Step ${currentStepIndex + 1} - (unknown)")
             }
         }
     }
@@ -306,7 +306,7 @@ class ContextManager {
     private fun buildSummariesWithBudget(summaries: List<String>): String {
         val result = buildString {
             summaries.forEachIndexed { index, summary ->
-                append("- 스텝 ${index + 1}: $summary\n")
+                append("- Step ${index + 1}: $summary\n")
             }
         }
 
@@ -319,7 +319,7 @@ class ContextManager {
             summaries.forEachIndexed { index, summary ->
                 if (index >= summaries.size - 2) {
                     // 최근 2개는 상세 유지
-                    append("- 스텝 ${index + 1}: $summary\n")
+                    append("- Step ${index + 1}: $summary\n")
                 } else {
                     // 오래된 것은 50자로 잘라냄
                     val brief = if (summary.length > 50) {
@@ -327,7 +327,7 @@ class ContextManager {
                     } else {
                         summary
                     }
-                    append("- 스텝 ${index + 1}: $brief\n")
+                    append("- Step ${index + 1}: $brief\n")
                 }
             }
         }
@@ -512,7 +512,7 @@ class ContextManager {
 
         return buildString {
             append(output.take(headSize))
-            append("\n...[${omitted}자 생략]...\n")
+            append("\n...[${omitted} chars omitted]...\n")
             append(output.takeLast(tailSize))
         }
     }

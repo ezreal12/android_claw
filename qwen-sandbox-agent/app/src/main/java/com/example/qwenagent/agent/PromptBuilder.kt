@@ -33,7 +33,7 @@ object PromptBuilder {
 
     /** 도구 결과를 user 역할의 <tool_response>로 래핑 */
     fun wrapToolResponse(toolName: String, result: String): String =
-        wrapUser("<tool_response>\n[도구 결과: $toolName]\n$result\n</tool_response>")
+        wrapUser("<tool_response>\n[Tool Result: $toolName]\n$result\n</tool_response>")
 
     // ── 계획 추론용 시스템 프롬프트 ──────────────────────────────
 
@@ -43,25 +43,20 @@ object PromptBuilder {
      *
      * 토큰 추정: ~320 토큰
      */
-    const val PLAN_SYSTEM_PROMPT: String = """당신은 리눅스 샌드박스를 제어하는 에이전트입니다.
-사용자 요청을 분석하여 구체적인 작업 스텝을 계획하세요.
+    const val PLAN_SYSTEM_PROMPT: String = """You are an agent that controls a Linux sandbox.
+Analyze the user's request and create an action plan.
 
-사용 가능한 도구:
-- shell: 셸 명령 실행
-- file_read: 파일 읽기 (줄 범위 지정 가능)
-- file_write: 파일 생성/수정
-- file_info: 파일 메타데이터 조회
-- grep: 패턴 검색
+Available tools: shell, file_read, file_write, file_info, grep
 
-규칙:
-1. 각 스텝은 독립적으로 실행 가능한 단위로 분리
-2. 최소 1개, 최대 10개 스텝
-3. 이전 스텝 결과에 의존하는 경우 task에 명시
-4. <plan>[...]</plan> 형식으로 출력
+Rules:
+1. Each task must describe WHAT to achieve, not HOW.
+2. Do NOT include tool names or literal file paths in the task field.
+3. Minimum 1 step, maximum 10 steps.
+4. Output in <plan>[...]</plan> format.
 
-출력 형식:
+Output format:
 <plan>
-[{"step":1,"task":"작업 설명"},{"step":2,"task":"작업 설명"}]
+[{"step":1,"task":"description"},{"step":2,"task":"description"}]
 </plan>"""
 
     // ── 스텝 실행용 시스템 프롬프트 ──────────────────────────────
@@ -78,8 +73,8 @@ object PromptBuilder {
      * 토큰 추정: ~455 토큰 (도구 정의 포함)
      */
     const val EXECUTION_SYSTEM_PROMPT_PREFIX: String =
-        """당신은 주어진 작업 스텝을 실행하는 에이전트입니다.
-도구를 사용하여 스텝을 완료하세요.
+        """You are an agent executing a given task step.
+Use the available tools to complete the step.
 
 # Tools
 
@@ -89,12 +84,12 @@ You have access to the following functions:
 
     const val EXECUTION_SYSTEM_PROMPT_SUFFIX: String = """
 
-규칙:
-1. 도구 호출: <tool_call>{"name":"도구명","arguments":{...}}</tool_call>
-2. 한번에 1개 도구만 호출
-3. 도구 결과를 확인하고 필요하면 추가 호출
-4. 스텝 완료 시: <step_done>요약</step_done>
-5. 현재 스텝이 완전히 완료되었을 때만 step_done 출력"""
+Rules:
+1. Call a tool: <tool_call>{"name":"tool_name","arguments":{...}}</tool_call>
+2. Call only ONE tool at a time.
+3. Check the tool result, call another tool only if needed.
+4. When step is complete: <step_done>summary</step_done>
+5. Only output step_done when the current step is fully completed."""
 
     /**
      * 완전한 실행용 시스템 프롬프트를 조립한다.
