@@ -18,7 +18,10 @@ class FileReadTool(private val sandbox: SandboxManager) : Tool {
     override val name: String = "file_read"
 
     override val description: String =
-        "파일 내용을 읽는다. 선택적으로 줄 범위를 지정할 수 있다."
+        "Read the contents of a specific file with line numbers. " +
+        "Use ONLY when you need to read a known file's content. " +
+        "Optionally specify a line range (start_line, end_line) to read a portion. " +
+        "Do NOT use for listing directory contents - use 'shell' with ls instead."
 
     override val parametersSchema: String = """
         {
@@ -26,15 +29,15 @@ class FileReadTool(private val sandbox: SandboxManager) : Tool {
           "properties": {
             "path": {
               "type": "string",
-              "description": "읽을 파일의 절대 경로"
+              "description": "Absolute path of the file to read"
             },
             "start_line": {
               "type": "integer",
-              "description": "읽기 시작 줄 번호 (1-based, 선택적)"
+              "description": "Starting line number (1-based, optional)"
             },
             "end_line": {
               "type": "integer",
-              "description": "읽기 종료 줄 번호 (inclusive, 선택적)"
+              "description": "Ending line number (inclusive, optional)"
             }
           },
           "required": ["path"]

@@ -17,7 +17,11 @@ class ShellTool(private val sandbox: SandboxManager) : Tool {
     override val name: String = "shell"
 
     override val description: String =
-        "proot 샌드박스 내에서 셸 명령을 실행한다. 파이프, 리디렉션 등 사용 가능."
+        "Execute a shell command in the sandbox. This is the most versatile tool. " +
+        "Use for listing files (ls), navigating directories (cd), installing packages (apt/pip), " +
+        "running scripts, checking processes, and any general-purpose command. " +
+        "Supports pipes, redirections, and all standard shell features. " +
+        "Prefer this tool for file/directory exploration over file_info or grep."
 
     override val parametersSchema: String = """
         {
@@ -25,7 +29,7 @@ class ShellTool(private val sandbox: SandboxManager) : Tool {
           "properties": {
             "command": {
               "type": "string",
-              "description": "실행할 셸 명령"
+              "description": "Shell command to execute (e.g., ls -la, cat file.txt, python script.py)"
             }
           },
           "required": ["command"]

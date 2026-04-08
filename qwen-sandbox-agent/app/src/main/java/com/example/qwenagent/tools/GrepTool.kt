@@ -18,7 +18,9 @@ class GrepTool(private val sandbox: SandboxManager) : Tool {
     override val name: String = "grep"
 
     override val description: String =
-        "파일 또는 디렉토리 내에서 정규표현식 패턴을 검색한다."
+        "Search for text patterns in files using regular expressions. " +
+        "Use ONLY when you need to find specific text/code patterns in known files or directories. " +
+        "Do NOT use for listing files or general exploration - use 'shell' with ls/find instead."
 
     override val parametersSchema: String = """
         {
@@ -26,11 +28,11 @@ class GrepTool(private val sandbox: SandboxManager) : Tool {
           "properties": {
             "pattern": {
               "type": "string",
-              "description": "검색할 정규표현식 패턴"
+              "description": "Regular expression pattern to search for"
             },
             "path": {
               "type": "string",
-              "description": "검색 대상 파일 또는 디렉토리의 절대 경로"
+              "description": "Absolute path of file or directory to search in"
             }
           },
           "required": ["pattern", "path"]
@@ -127,24 +129,27 @@ class GrepTool(private val sandbox: SandboxManager) : Tool {
     }
 
     /**
-     * grep 명령 생성. 디렉토리면 -rn, 파일이면 -n 사용.
+     * grep 명령 생성. -rn 옵션으로 재귀 검색 + 줄 번호 표시.
      * 매칭 결과와 총 매칭 수를 동시에 출력한다.
      *
      * 출력 형식:
      *   파일:줄번호:내용 (매칭 결과)
      *   TOTAL_MATCHES:N (마지막 줄, 총 매칭 수)
+     *
+     * 이전 버그: .replace('\n', ' ')로 결합 시 if/then/else/fi 사이에
+     * 세미콜론이 없어 셸이 스크립트 본문을 그대로 출력했음.
+     * 수정: 세미콜론으로 명시적으로 문장을 구분.
      */
     private fun buildGrepCommand(safePattern: String, path: String): String {
-        return """
-            MATCHES=$(grep -rn '$safePattern' '$path' 2>/dev/null)
-            if [ -z "${'$'}MATCHES" ]; then
-                echo "0"
-            else
-                TOTAL=$(echo "${'$'}MATCHES" | wc -l)
-                echo "${'$'}MATCHES" | head -n ${MAX_MATCH_LINES + 5}
-                echo "TOTAL_MATCHES:${'$'}TOTAL"
-            fi
-        """.trimIndent().replace('\n', ' ')
+        val d = '$'  // shell variable prefix (escape Kotlin string template)
+        return "MATCHES=${d}(grep -rn '$safePattern' '$path' 2>/dev/null); " +
+            "if [ -z \"${d}MATCHES\" ]; then " +
+            "echo \"0\"; " +
+            "else " +
+            "TOTAL=${d}(echo \"${d}MATCHES\" | wc -l); " +
+            "echo \"${d}MATCHES\" | head -n ${MAX_MATCH_LINES + 5}; " +
+            "echo \"TOTAL_MATCHES:${d}TOTAL\"; " +
+            "fi"
     }
 
     /**

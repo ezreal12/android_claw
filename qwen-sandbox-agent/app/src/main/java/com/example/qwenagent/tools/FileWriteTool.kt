@@ -16,7 +16,9 @@ class FileWriteTool(private val sandbox: SandboxManager) : Tool {
     override val name: String = "file_write"
 
     override val description: String =
-        "파일을 생성하거나 덮어쓴다. 부모 디렉토리가 없으면 자동 생성한다."
+        "Create or overwrite a file with the given content. " +
+        "Automatically creates parent directories if they don't exist. " +
+        "Use ONLY when you need to write content to a specific file."
 
     override val parametersSchema: String = """
         {
@@ -24,11 +26,11 @@ class FileWriteTool(private val sandbox: SandboxManager) : Tool {
           "properties": {
             "path": {
               "type": "string",
-              "description": "쓸 파일의 절대 경로"
+              "description": "Absolute path of the file to write"
             },
             "content": {
               "type": "string",
-              "description": "파일에 쓸 내용"
+              "description": "Content to write to the file"
             }
           },
           "required": ["path", "content"]

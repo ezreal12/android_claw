@@ -19,7 +19,9 @@ class FileInfoTool(private val sandbox: SandboxManager) : Tool {
     override val name: String = "file_info"
 
     override val description: String =
-        "파일 또는 디렉토리의 메타데이터를 반환한다."
+        "Get metadata (size, permissions, type, modification date) of a specific known file or directory. " +
+        "Use ONLY when you need metadata about a file you already know exists. " +
+        "Do NOT use for listing directory contents or exploring files - use 'shell' with ls instead."
 
     override val parametersSchema: String = """
         {
@@ -27,7 +29,7 @@ class FileInfoTool(private val sandbox: SandboxManager) : Tool {
           "properties": {
             "path": {
               "type": "string",
-              "description": "조회할 파일 또는 디렉토리의 절대 경로"
+              "description": "Absolute path of the file or directory to inspect"
             }
           },
           "required": ["path"]
