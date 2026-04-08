@@ -36,3 +36,15 @@
 - Data Rendering: 올바른 데이터 표시
 - User Flow Complete: 모든 작업 완료
 - Production-Ready: 고객에게 바로 제공 가능한 상태
+
+### 작업 완료 시 .learnings/ 기록 (필수)
+
+모든 작업 완료 시 아래 절차를 반드시 수행합니다:
+
+1. **에러가 발생했다면**: `.learnings/ERRORS.md`에 기록 (ERR-YYYYMMDD-XXX 형식)
+2. **새로운 학습이 있었다면**: `.learnings/LEARNINGS.md`에 기록 (LRN-YYYYMMDD-XXX 형식)
+3. **작업 이력 기록**: `.learnings/done-tasks.md`에 작업 내용, 사용 스킬, 결과 기록
+4. **스킬 Gotchas 업데이트**: 사용한 스킬에서 함정을 발견했다면 해당 스킬의 Gotchas 섹션 업데이트
+5. (선택) `/reflection`으로 CLAUDE.md 개선점 분석
+
+> 상세 기록 형식은 `.claude/rules/self-improvement.md` 참조

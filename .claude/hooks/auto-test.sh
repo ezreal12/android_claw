@@ -2,6 +2,12 @@
 # Stop Hook: 작업 완료 시 테스트 자동 실행 (프로젝트 감지)
 # 결과를 additionalContext로 주입 (block하지 않음)
 
+INPUT=$(cat)
+STOP_ACTIVE=$(echo "$INPUT" | python3 -c "import sys,json; data=json.load(sys.stdin); print(data.get('stop_hook_active', False))" 2>/dev/null)
+if [ "$STOP_ACTIVE" = "True" ] || [ "$STOP_ACTIVE" = "true" ]; then
+  exit 0
+fi
+
 TIMEOUT=60
 
 run_tests() {

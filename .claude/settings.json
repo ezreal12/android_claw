@@ -1,11 +1,17 @@
 {
   "env": {
     "ENABLE_LSP_TOOL": "1",
-    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "50"
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "50",
+    "CLAUDE_CODE_NO_FLICKER": "1"
   },
   "permissions": {
     "allow": ["Read", "Glob", "Grep"],
-    "deny": ["mcp__tavily__tavily_research"]
+    "deny": [
+      "mcp__tavily__tavily_research",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./secrets/)"
+    ]
   },
   "hooks": {
     "PreToolUse": [
@@ -17,6 +23,57 @@
             "command": "echo 'BLOCKED: tavily_research is disabled. Use tavily_search instead.' && exit 2"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/bash-safety-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/block-no-verify.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/branch-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/pre-commit-check.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/git-push-confirm.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/protect-sensitive-files.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/protect-tests.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/protect-lockfiles.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/pdf-to-text.sh"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -25,7 +82,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat | .claude/hooks/auto-format.sh"
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/auto-format.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/typecheck.sh"
+          },
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/lint-on-edit.sh"
           }
         ]
       }
@@ -35,7 +100,57 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/auto-test.sh"
+            "command": "/home/siusiu/sandbox3/.claude/hooks/auto-test.sh"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/siusiu/sandbox3/.claude/hooks/notify.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/siusiu/sandbox3/.claude/hooks/session-start.sh"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/siusiu/sandbox3/.claude/hooks/session-end-summary.sh"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/prompt-logger.sh"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat | /home/siusiu/sandbox3/.claude/hooks/subagent-verify.sh"
           }
         ]
       }
@@ -45,7 +160,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/precompact.sh"
+            "command": "/home/siusiu/sandbox3/.claude/hooks/precompact.sh"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/siusiu/sandbox3/.claude/hooks/postcompact-reinject.sh"
           }
         ]
       }
