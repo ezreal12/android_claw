@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.qwenagent"
+        applicationId = "com.watchaibo"
         minSdk = 28
         targetSdk = 35
         versionCode = 1

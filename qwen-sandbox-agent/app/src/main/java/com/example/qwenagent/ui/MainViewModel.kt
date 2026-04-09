@@ -69,6 +69,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _modelLoaded = MutableStateFlow(false)
     val modelLoaded: StateFlow<Boolean> = _modelLoaded.asStateFlow()
 
+    private val _watchConnected = MutableStateFlow(false)
+    val watchConnected: StateFlow<Boolean> = _watchConnected.asStateFlow()
+
     // ---- 에이전트 구성 요소 ----
 
     private val engine = LlmEngine()
@@ -138,6 +141,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 watchConnection = WatchConnectionManager(context)
                 watchConnection.initialize()
                 toolRouter.registerTool(WatchNotifyTool(watchConnection))
+                // 워치 연결 상태를 UI에 노출
+                viewModelScope.launch {
+                    watchConnection.isConnected.collect { connected ->
+                        _watchConnected.value = connected
+                    }
+                }
                 Log.i(TAG, "워치 연결 + watch_notify 도구 등록 완료")
 
                 // 5. PlanExecuteLoop 생성 (워치 연결 전달)

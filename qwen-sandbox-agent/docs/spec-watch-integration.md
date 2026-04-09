@@ -147,6 +147,15 @@ TicWatch Pro 5의 로봇 눈 워치페이스(watch_aibo)를 Wearable Data Layer 
 | FR-07 | 워치 연결 상태를 Phone UI에 표시 | 양방향 | P2 |
 | FR-08 | 에러 발생 시 워치에 경고 감정 표현 | Phone → Watch | P2 |
 
+### 3.1.1 중요 기술 제약 (2026-04-09 검증)
+
+> **Wearable Data Layer는 BT 필수**: WiFi만으로는 MessageClient 메시지가 전달되지 않음.
+> - `NodeClient.connectedNodes`는 WiFi로 노드 감지 가능 (거짓 양성 주의)
+> - `MessageClient.sendMessage()`는 WiFi에서 에러 없이 반환되지만 실제 전달 안 됨
+> - `applicationId` + 서명 인증서 일치해도 WiFi-only에서는 무음 실패
+> - **Phone applicationId를 `com.watchaibo`로 통일 완료** (서명: `6aa3be65` 일치)
+> - 연결 감지: `connectedNodes` 대신 **BT 상태 + 실제 메시지 수신 기반**으로 구현 필요
+
 ### 3.2 비기능 요구사항
 
 | ID | 요구사항 | 기준 |

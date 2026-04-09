@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,7 @@ fun ChatScreen(viewModel: MainViewModel) {
     val isProcessing by viewModel.isProcessing.collectAsState()
     val currentStep by viewModel.currentStep.collectAsState()
     val modelLoaded by viewModel.modelLoaded.collectAsState()
+    val watchConnected by viewModel.watchConnected.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         // 1. 상단: 상태 바
@@ -75,6 +78,7 @@ fun ChatScreen(viewModel: MainViewModel) {
             isLoading = isLoading,
             isProcessing = isProcessing,
             modelLoaded = modelLoaded,
+            watchConnected = watchConnected,
             onInitialize = { viewModel.initializeAgent() }
         )
 
@@ -111,6 +115,7 @@ private fun TopStatusBar(
     isLoading: Boolean,
     isProcessing: Boolean,
     modelLoaded: Boolean,
+    watchConnected: Boolean,
     onInitialize: () -> Unit
 ) {
     val (label, dotColor) = when {
@@ -162,6 +167,16 @@ private fun TopStatusBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
+
+            // 워치 연결 상태 아이콘
+            Spacer(modifier = Modifier.width(6.dp))
+            Canvas(modifier = Modifier.size(12.dp)) {
+                drawCircle(
+                    color = if (watchConnected) Color(0xFF4CAF50) else Color(0xFF9E9E9E),
+                    radius = size.minDimension / 2
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
 
             // 로딩 인디케이터
             if (isLoading) {
