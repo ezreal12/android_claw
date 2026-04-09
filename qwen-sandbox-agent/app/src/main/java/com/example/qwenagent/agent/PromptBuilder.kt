@@ -129,7 +129,7 @@ ws          ::= [ \t\n]*"""
 
 tool-call   ::= "<tool_call>" ws tool-json ws "</tool_call>"
 tool-json   ::= "{" ws "\"name\"" ws ":" ws "\"" tool-name "\"" ws "," ws "\"arguments\"" ws ":" ws arguments ws "}"
-tool-name   ::= "shell" | "file_read" | "file_write" | "file_info" | "grep"
+tool-name   ::= "shell" | "file_read" | "file_write" | "file_info" | "grep" | "watch_notify"
 
 step-done   ::= "<step_done>" summary-text "</step_done>"
 summary-text ::= summary-char+

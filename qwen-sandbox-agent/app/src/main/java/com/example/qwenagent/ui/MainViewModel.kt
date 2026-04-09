@@ -15,6 +15,9 @@ import com.example.qwenagent.tools.FileReadTool
 import com.example.qwenagent.tools.FileWriteTool
 import com.example.qwenagent.tools.GrepTool
 import com.example.qwenagent.tools.ShellTool
+import com.example.qwenagent.tools.WatchNotifyTool
+import com.example.qwenagent.watch.AgentEmotionMapper
+import com.example.qwenagent.watch.WatchConnectionManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private lateinit var sandboxManager: SandboxManager
     private lateinit var toolRouter: ToolRouter
     private lateinit var agentLoop: PlanExecuteLoop
+    private lateinit var watchConnection: WatchConnectionManager
 
     private var currentJob: Job? = null
 
@@ -130,8 +134,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 toolRouter.registerTool(GrepTool(sandboxManager))
                 Log.i(TAG, "도구 등록 완료: ${toolRouter.toolCount()}개")
 
-                // 4. PlanExecuteLoop 생성
-                agentLoop = PlanExecuteLoop(engine, toolRouter)
+                // 4. 워치 연결 초기화
+                watchConnection = WatchConnectionManager(context)
+                watchConnection.initialize()
+                toolRouter.registerTool(WatchNotifyTool(watchConnection))
+                Log.i(TAG, "워치 연결 + watch_notify 도구 등록 완료")
+
+                // 5. PlanExecuteLoop 생성 (워치 연결 전달)
+                agentLoop = PlanExecuteLoop(engine, toolRouter, watchConnectionManager = watchConnection)
                 Log.i(TAG, "에이전트 루프 생성 완료")
 
                 _modelLoaded.value = true
@@ -189,9 +199,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * AgentEvent를 처리하여 UI 상태를 업데이트한다.
+     * AgentEvent를 처리하여 UI 상태를 업데이트하고,
+     * 워치에 감정 변경 및 작업완료 알림을 전송한다.
      */
     private fun handleAgentEvent(event: AgentEvent) {
+        // 워치 감정 매핑 및 전송
+        if (::watchConnection.isInitialized) {
+            val emotionPair = AgentEmotionMapper.map(event)
+            if (emotionPair != null) {
+                viewModelScope.launch {
+                    watchConnection.sendEmotion(emotionPair.first, emotionPair.second)
+                }
+            }
+
+            if (AgentEmotionMapper.shouldNotify(event)) {
+                viewModelScope.launch {
+                    val message = when (event) {
+                        is AgentEvent.FinalResponse -> event.message.take(200)
+                        is AgentEvent.Error -> "Error: ${event.message}".take(200)
+                        else -> return@launch
+                    }
+                    val emotion = if (event is AgentEvent.FinalResponse &&
+                        !AgentEmotionMapper.isErrorOutput(event.message)) "STAR" else "SAD"
+                    watchConnection.sendTaskCompletion(emotion, message)
+                }
+            }
+        }
+
         when (event) {
             is AgentEvent.PlanGenerated -> {
                 val totalSteps = event.steps.size
@@ -281,6 +315,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         engine.release()
         if (::sandboxManager.isInitialized) {
             sandboxManager.closeSession()
+        }
+        if (::watchConnection.isInitialized) {
+            watchConnection.release()
         }
         Log.i(TAG, "ViewModel 해제")
     }

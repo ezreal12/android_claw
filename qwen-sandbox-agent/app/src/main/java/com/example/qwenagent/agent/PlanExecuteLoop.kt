@@ -5,6 +5,7 @@ import com.example.qwenagent.engine.GenerateConfig
 import com.example.qwenagent.engine.LlmEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import com.example.qwenagent.watch.WatchConnectionManager
 import org.json.JSONObject
 
 /**
@@ -25,7 +26,8 @@ import org.json.JSONObject
 class PlanExecuteLoop(
     private val engine: LlmEngine,
     private val toolRouter: ToolRouter,
-    private val contextManager: ContextManager = ContextManager()
+    private val contextManager: ContextManager = ContextManager(),
+    private val watchConnectionManager: WatchConnectionManager? = null
 ) {
 
     companion object {
@@ -128,7 +130,7 @@ class PlanExecuteLoop(
      * LLM 호출 없이 셸 명령 1회로 완료 (~50ms).
      */
     private suspend fun fetchEnvironmentContext(): String {
-        return try {
+        val envOutput = try {
             val result = toolRouter.execute(
                 name = "shell",
                 arguments = JSONObject().put("command", "echo '=== PWD ===' && pwd && echo '=== FILES ===' && ls -la && echo '=== USER ===' && whoami")
@@ -142,6 +144,14 @@ class PlanExecuteLoop(
         } catch (e: Exception) {
             Log.e(TAG, "환경 프리페치 예외", e)
             "Working directory: unknown\nFiles: unable to list"
+        }
+
+        // 워치 센서 데이터 추가
+        val sensorSummary = watchConnectionManager?.getLatestSensorSummary() ?: ""
+        return if (sensorSummary.isNotEmpty()) {
+            "$envOutput\n=== WATCH SENSORS ===\n$sensorSummary"
+        } else {
+            envOutput
         }
     }
 
