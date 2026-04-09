@@ -36,12 +36,11 @@ class NpuLlmEngine {
     val isLoaded: Boolean get() = enginePtr != 0L
 
     // -- JNI native methods ---------------------------------------------------
-    // C++ llm_jni.cpp의 시그니처에 맞춤 (repetitionPenalty 미지원, 스트리밍 미구현)
     private external fun nativeInit(configJson: String): Long
     private external fun nativeGenerate(
         enginePtr: Long, prompt: String, maxTokens: Int,
         topK: Int, topP: Float, temperature: Float,
-        seed: Int, grammar: String
+        repetitionPenalty: Float, seed: Int, grammar: String
     ): String
     private external fun nativeStop(enginePtr: Long)
     private external fun nativeRelease(enginePtr: Long)
@@ -248,13 +247,13 @@ class NpuLlmEngine {
         if (enginePtr == 0L) error("Engine not initialized. Call init() first.")
         val cfg = config ?: error("Config not set")
 
-        // C++ JNI에 repetitionPenalty 미지원 — 무시됨
         val result = nativeGenerate(
             enginePtr, prompt,
             if (maxTokens > 0) maxTokens else cfg.maxTokens,
             if (topK > 0) topK else cfg.topK,
             if (topP >= 0f) topP else cfg.topP,
             if (temperature >= 0f) temperature else cfg.temperature,
+            if (repetitionPenalty >= 0f) repetitionPenalty else cfg.repetitionPenalty,
             if (seed != Int.MIN_VALUE) seed else cfg.seed,
             grammar
         )

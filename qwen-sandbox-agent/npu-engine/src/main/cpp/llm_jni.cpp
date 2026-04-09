@@ -180,7 +180,8 @@ Java_com_example_qwenagent_npu_NpuLlmEngine_nativeInit(
 JNIEXPORT jstring JNICALL
 Java_com_example_qwenagent_npu_NpuLlmEngine_nativeGenerate(
         JNIEnv* env, jobject, jlong ptr, jstring prompt,
-        jint maxTokens, jint topK, jfloat topP, jfloat temperature, jint seed,
+        jint maxTokens, jint topK, jfloat topP, jfloat temperature,
+        jfloat repetitionPenalty, jint seed,
         jstring grammar) {
 
     if (ptr == 0) return env->NewStringUTF("");
@@ -190,7 +191,7 @@ Java_com_example_qwenagent_npu_NpuLlmEngine_nativeGenerate(
 
     std::string result;
     try {
-        result = engine->generate(p, (int)maxTokens, (int)topK, topP, temperature, (int)seed, g);
+        result = engine->generate(p, (int)maxTokens, (int)topK, topP, temperature, repetitionPenalty, (int)seed, g);
     } catch (const std::exception& e) {
         LOGE("nativeGenerate: %s", e.what());
         return env->NewStringUTF("[error]");

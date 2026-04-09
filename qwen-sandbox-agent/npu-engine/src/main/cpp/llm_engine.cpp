@@ -123,7 +123,8 @@ bool LlmEngine::createContext(const EngineConfig& config) {
 }
 
 std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
-                                 int top_k, float top_p, float temperature, int seed,
+                                 int top_k, float top_p, float temperature,
+                                 float repetition_penalty, int seed,
                                  const std::string& grammar,
                                  std::function<bool(const std::string&)> cb) {
     if (!model_ || !ctx_) { LOGE("generate: not ready"); return ""; }
@@ -158,6 +159,14 @@ std::string LlmEngine::generate(const std::string& prompt, int max_tokens,
     if (!grammar.empty()) {
         auto* gs = llama_sampler_init_grammar(vocab, grammar.c_str(), "root");
         if (gs) llama_sampler_chain_add(sampler_, gs);
+    }
+    if (repetition_penalty > 1.0f) {
+        llama_sampler_chain_add(sampler_, llama_sampler_init_penalties(
+            64,                    // penalty_last_n: 최근 64 토큰에 대해 적용
+            repetition_penalty,    // penalty_repeat: 반복 패널티 (1.0 = 비활성)
+            0.0f,                  // penalty_freq: 빈도 패널티 (비활성)
+            0.0f                   // penalty_present: 존재 패널티 (비활성)
+        ));
     }
     llama_sampler_chain_add(sampler_, llama_sampler_init_top_k(top_k));
     llama_sampler_chain_add(sampler_, llama_sampler_init_top_p(top_p, 1));

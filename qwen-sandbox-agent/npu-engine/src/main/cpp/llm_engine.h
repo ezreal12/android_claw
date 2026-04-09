@@ -41,7 +41,8 @@ public:
     bool loadModel(const EngineConfig& config);
     bool createContext(const EngineConfig& config);
     std::string generate(const std::string& prompt, int max_tokens,
-                         int top_k, float top_p, float temperature, int seed,
+                         int top_k, float top_p, float temperature,
+                         float repetition_penalty, int seed,
                          const std::string& grammar = "",
                          std::function<bool(const std::string&)> token_callback = nullptr);
     void stop();
