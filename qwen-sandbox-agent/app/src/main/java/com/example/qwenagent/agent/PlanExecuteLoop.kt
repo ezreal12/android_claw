@@ -453,7 +453,13 @@ class PlanExecuteLoop(
         )
 
         Log.d(TAG, "최종 응답 생성 완료: ${result.length}자")
-        return result
+
+        // Phase 3 방어: 반복 패턴 감지 및 절단 (Layer 2 안전망)
+        val sanitized = RepetitionGuard.sanitize(result, stepSummaries)
+        if (sanitized != result) {
+            Log.w(TAG, "Phase 3 반복 감지 → 절단: ${result.length}자 → ${sanitized.length}자")
+        }
+        return sanitized
     }
 
     // ── 프롬프트 빌드 ───────────────────────────────────────────
@@ -615,6 +621,13 @@ Example 2:
     private val FINAL_RESPONSE_SYSTEM_PROMPT = """
 You are an agent that controls a Linux sandbox.
 Summarize the task results concisely for the user.
-Include only necessary technical details. Write in the user's language.
+
+Rules:
+1. Include only necessary technical details.
+2. Write in the user's language.
+3. Be concise. Each sentence must provide NEW information.
+4. NEVER repeat the same phrase or sentence more than once.
+5. If a step failed, state what failed and why.
+6. Stop writing once all results are summarized.
     """.trim()
 }
