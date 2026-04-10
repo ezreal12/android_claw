@@ -12,3 +12,7 @@ local.properties
 # Android NDK / CMake
 .cxx/
 .externalNativeBuild/
+
+# Claude Code
+.claude/logs/
+**/.claude/
