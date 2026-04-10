@@ -511,7 +511,7 @@ class PlanExecuteLoop(
             append(userMessage)
             append("\n<|im_end|>\n")
             append("<|im_start|>assistant\n")
-            append("Task completed. Here is a summary of what was done.\n\n")
+            append("작업이 완료되었습니다. 결과를 요약합니다.\n\n")
             stepSummaries.forEach { summary ->
                 append("- $summary\n")
             }
@@ -624,7 +624,7 @@ Summarize the task results concisely for the user.
 
 Rules:
 1. Include only necessary technical details.
-2. Write in the user's language.
+2. You MUST write your entire response in Korean (한국어). Every sentence must be in Korean.
 3. Be concise. Each sentence must provide NEW information.
 4. NEVER repeat the same phrase or sentence more than once.
 5. If a step failed, state what failed and why.
