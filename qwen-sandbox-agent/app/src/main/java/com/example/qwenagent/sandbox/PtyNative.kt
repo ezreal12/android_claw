@@ -1,6 +1,6 @@
 package com.example.qwenagent.sandbox
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 
 /**
  * PTY JNI native interface.

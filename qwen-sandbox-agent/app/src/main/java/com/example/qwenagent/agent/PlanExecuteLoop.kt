@@ -1,6 +1,6 @@
 package com.example.qwenagent.agent
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import com.example.qwenagent.engine.GenerateConfig
 import com.example.qwenagent.engine.LlmEngine
 import kotlinx.coroutines.flow.Flow
@@ -444,6 +444,7 @@ class PlanExecuteLoop(
         totalLlmCalls++
 
         val prompt = buildFinalResponsePrompt(userMessage, stepSummaries)
+        Log.d(TAG, "[[PHASE3]] 최종 응답 프롬프트 구성 완료 (stepSummaries=${stepSummaries.size}, chars=${prompt.length})")
 
         val result = engine.generate(
             prompt = prompt,
@@ -452,7 +453,7 @@ class PlanExecuteLoop(
             onToken = { token -> /* 코루틴 콜백 변환은 상위에서 처리 */ }
         )
 
-        Log.d(TAG, "최종 응답 생성 완료: ${result.length}자")
+        Log.d(TAG, "최종 응답 생성 완료: ${result.length}자\n$result")
 
         // Phase 3 방어: 반복 패턴 감지 및 절단 (Layer 2 안전망)
         val sanitized = RepetitionGuard.sanitize(result, stepSummaries)
@@ -499,25 +500,16 @@ class PlanExecuteLoop(
     /**
      * 최종 응답 생성용 프롬프트를 구성한다.
      */
+    /**
+     * 최종 응답 생성용 프롬프트를 구성한다.
+     *
+     * 결과는 user 턴에 넣고 assistant 턴은 비워 둔다(prefill 금지).
+     * 구조 규약과 회귀 테스트: [FinalResponsePrompt]
+     */
     private fun buildFinalResponsePrompt(
         userMessage: String,
         stepSummaries: List<String>
-    ): String {
-        return buildString {
-            append("<|im_start|>system\n")
-            append(FINAL_RESPONSE_SYSTEM_PROMPT)
-            append("\n<|im_end|>\n")
-            append("<|im_start|>user\n")
-            append(userMessage)
-            append("\n<|im_end|>\n")
-            append("<|im_start|>assistant\n")
-            append("작업이 완료되었습니다. 결과를 요약합니다.\n\n")
-            stepSummaries.forEach { summary ->
-                append("- $summary\n")
-            }
-            append("\n")
-        }
-    }
+    ): String = FinalResponsePrompt.build(userMessage, stepSummaries)
 
     // ── Grammar 상수 ────────────────────────────────────────────
 
@@ -618,16 +610,4 @@ Example 2:
 → <step_done>nginx package installed successfully</step_done>
     """.trim()
 
-    private val FINAL_RESPONSE_SYSTEM_PROMPT = """
-You are an agent that controls a Linux sandbox.
-Summarize the task results concisely for the user.
-
-Rules:
-1. Include only necessary technical details.
-2. You MUST write your entire response in Korean (한국어). Every sentence must be in Korean.
-3. Be concise. Each sentence must provide NEW information.
-4. NEVER repeat the same phrase or sentence more than once.
-5. If a step failed, state what failed and why.
-6. Stop writing once all results are summarized.
-    """.trim()
 }

@@ -1,7 +1,7 @@
 package com.example.qwenagent.engine
 
 import android.content.Context
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import com.example.qwenagent.npu.NpuLlmConfig
 import com.example.qwenagent.npu.NpuLlmEngine
 import com.example.qwenagent.npu.PerfInfo as NpuPerfInfo
@@ -124,6 +124,7 @@ class LlmEngine {
             append(", grammar=${if (grammar.isEmpty()) "none" else "active"}")
             append(", streaming=${onToken != null}")
         })
+        Log.d(TAG, "[[PROMPT]] chars=${prompt.length}\n$prompt")
 
         if (!isLoaded) return "[error: model not loaded]"
 
@@ -145,7 +146,10 @@ class LlmEngine {
             )
 
             val cleaned = stripThinkingTags(result)
-            Log.d(TAG, "Generated ${result.length} chars (${result.length - cleaned.length} stripped)")
+            val perf = runCatching { getPerf() }.getOrNull()
+            Log.d(TAG, "Generated ${result.length} chars (${result.length - cleaned.length} stripped)" +
+                (perf?.let { ", pp=${it.ppTokPerSec} tok/s, tg=${it.tgTokPerSec} tok/s, ptok=${it.nPromptTokens}, gtok=${it.nGeneratedTokens}" } ?: ""))
+            Log.d(TAG, "[[OUTPUT]] chars=${cleaned.length}\n$cleaned")
             cleaned
         } catch (e: Exception) {
             Log.e(TAG, "Generation failed", e)

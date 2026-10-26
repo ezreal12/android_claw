@@ -1,7 +1,7 @@
 package com.example.qwenagent.watch
 
 import android.content.Context
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable

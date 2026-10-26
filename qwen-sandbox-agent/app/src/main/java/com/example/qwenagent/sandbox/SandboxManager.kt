@@ -1,7 +1,7 @@
 package com.example.qwenagent.sandbox
 
 import android.content.Context
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
 

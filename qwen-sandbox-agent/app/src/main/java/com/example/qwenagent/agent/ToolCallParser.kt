@@ -1,6 +1,6 @@
 package com.example.qwenagent.agent
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject

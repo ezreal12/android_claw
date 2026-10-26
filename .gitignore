@@ -16,3 +16,8 @@ local.properties
 # Claude Code
 .claude/logs/
 **/.claude/
+
+# Signing keys — 절대 커밋 금지
+*.jks
+*.keystore
+keystore.properties

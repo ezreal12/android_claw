@@ -1,7 +1,7 @@
 package com.example.qwenagent.ui
 
 import android.app.Application
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.qwenagent.agent.AgentEvent
@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 // ---- 데이터 모델 ----
 
@@ -49,7 +50,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private const val TAG = "MainViewModel"
         private const val DEFAULT_MODEL_PATH =
+            "/data/local/tmp/models/qwen3-4b-instruct-2507-q4_0.gguf"
+
+        /**
+         * 모델 파일 후보 경로. 앞에서부터 존재 여부를 확인한다.
+         * - qwen3-4b-instruct-2507-q4_0.gguf : Qwen3-4B-Instruct-2507 Q4_0 (권장)
+         * - qwen3-4b-q4_0.gguf              : Qwen3-4B Q4_0 (폴백)
+         * 두 파일 모두 ggml-hexagon NPU 호환 아키텍처(qwen3) + Q4_0 양자화다.
+         */
+        private val MODEL_PATH_CANDIDATES = listOf(
+            DEFAULT_MODEL_PATH,
             "/data/local/tmp/models/qwen3-4b-q4_0.gguf"
+        )
     }
 
     // ---- UI 상태 ----
@@ -83,6 +95,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var currentJob: Job? = null
 
     // ---- 초기화 ----
+    /**
+     * 실제로 존재하는 모델 파일 경로를 찾는다.
+     * 요청 경로가 없으면 후보 목록을 순서대로 확인한다.
+     * 아무것도 없으면 요청 경로를 그대로 반환해 로드 실패 메시지를 보여준다.
+     */
+    private fun resolveModelPath(requested: String): String {
+        if (File(requested).exists()) return requested
+        for (candidate in MODEL_PATH_CANDIDATES) {
+            if (File(candidate).exists()) {
+                Log.i(TAG, "모델 경로 대체: $requested -> $candidate")
+                return candidate
+            }
+        }
+        return requested
+    }
 
     /**
      * 에이전트 시스템을 초기화한다.
@@ -107,11 +134,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val context = getApplication<Application>()
 
-                // 1. 모델 로드
-                Log.i(TAG, "모델 로드 시작: $modelPath")
+                // 1. 모델 로드 (요청 경로가 없으면 존재하는 후보 경로로 대체)
+                val resolvedModelPath = resolveModelPath(modelPath)
+                Log.i(TAG, "모델 로드 시작: $resolvedModelPath")
                 val loadSuccess = engine.loadModel(
                     context = context,
-                    modelPath = modelPath,
+                    modelPath = resolvedModelPath,
                     config = ModelConfig()
                 )
 
@@ -288,7 +316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             is AgentEvent.FinalResponse -> {
                 addMessage(ChatMessage(role = "assistant", content = event.message))
-                Log.i(TAG, "최종 응답: ${event.message.take(200)}")
+                Log.i(TAG, "최종 응답: ${event.message}")
             }
 
             is AgentEvent.Error -> {

@@ -1,7 +1,7 @@
 package com.example.qwenagent
 
 import android.app.Application
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 
 /**
  * Application 클래스.
@@ -15,6 +15,7 @@ class QwenAgentApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.example.qwenagent.util.AppLog.init(this)
         Log.i(TAG, "Qwen Agent Application 시작")
 
         // 전역 예외 핸들러 설정

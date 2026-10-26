@@ -1,6 +1,6 @@
 package com.example.qwenagent.watch
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 
 /**
  * 텍스트에서 감정 키워드를 추출하여 워치 감정을 분류하는 유틸리티.

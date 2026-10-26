@@ -1,6 +1,6 @@
 package com.example.qwenagent.agent
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 
 /**
  * 대화 턴 데이터.

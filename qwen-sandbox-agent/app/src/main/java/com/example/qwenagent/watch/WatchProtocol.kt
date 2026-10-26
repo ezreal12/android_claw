@@ -1,6 +1,6 @@
 package com.example.qwenagent.watch
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import org.json.JSONObject
 
 /**

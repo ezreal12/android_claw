@@ -1,6 +1,6 @@
 package com.example.qwenagent.agent
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 
 /**
  * Phase 3 최종 응답의 반복 패턴 감지 및 절단.

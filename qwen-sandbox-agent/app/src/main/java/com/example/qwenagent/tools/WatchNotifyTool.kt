@@ -1,6 +1,6 @@
 package com.example.qwenagent.tools
 
-import android.util.Log
+import com.example.qwenagent.util.AppLog as Log
 import com.example.qwenagent.agent.Tool
 import com.example.qwenagent.agent.ToolResult
 import com.example.qwenagent.watch.EmotionClassifier
